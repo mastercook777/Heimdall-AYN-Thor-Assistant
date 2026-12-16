@@ -23,6 +23,12 @@ final class TranslationSettingsStore {
     private static final String SILICONFLOW_API_KEY = "siliconflow_api_key_ciphertext";
     private static final String CUSTOM_API_KEY = "custom_api_key_ciphertext";
 
+    private static final String GUIDE_KEY = "guide_api_key_ciphertext";
+    private static final String GUIDE_TEXT = "guide_verified_text_ciphertext";
+    private static final String GUIDE_IMAGE = "guide_verified_image_ciphertext";
+    private static final String GUIDE_SCREEN_CHOICE = "guide_screen_choice";
+    private static final String GUIDE_SCREEN_SCOPE = "guide_screen_scope_ciphertext";
+
     private TranslationSettingsStore() {}
 
     static TranslationProviderConfig load(Context context) {
@@ -39,7 +45,47 @@ final class TranslationSettingsStore {
         return config;
     }
 
+    static GuideAiSettings loadGuide(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        GuideAiSettings guide = new GuideAiSettings();
+        guide.mode = prefs.getString("guide_mode",
+                BuildConfig.DEBUG ? GuideAiSettings.LEGACY : GuideAiSettings.LOCAL);
+        guide.sharedModel = prefs.getString("guide_shared_model", "");
+        guide.baseUrl = prefs.getString("guide_base", "");
+        guide.model = prefs.getString("guide_model", "");
+        guide.apiKey = decrypt(prefs.getString(GUIDE_KEY, ""));
+        guide.verifiedText = decrypt(prefs.getString(GUIDE_TEXT, ""));
+        guide.verifiedImage = decrypt(prefs.getString(GUIDE_IMAGE, ""));
+        if (prefs.contains(GUIDE_SCREEN_CHOICE)) {
+            String choice = prefs.getString(GUIDE_SCREEN_CHOICE, "");
+            if ("IMAGE".equals(choice) || "OCR".equals(choice)) {
+                guide.screenChoice = GuideAiSettings.ScreenInput.valueOf(choice);
+                guide.screenScope = decrypt(prefs.getString(GUIDE_SCREEN_SCOPE, ""));
+            }
+        } else if (!guide.verifiedImage.isEmpty()) {
+            // The previous version enabled sharing when the player saved a passed image test.
+            guide.screenChoice = GuideAiSettings.ScreenInput.IMAGE;
+            guide.screenScope = guide.verifiedImage;
+        }
+        return guide;
+    }
+
+    static boolean saveGuideScreenInput(Context context, GuideAiSettings.Service service,
+            GuideAiSettings.ScreenInput choice) {
+        if (choice == GuideAiSettings.ScreenInput.ASK) return false;
+        GuideAiSettings.Service saved = loadGuide(context).service(load(context));
+        if (saved == null || !saved.signature().equals(service.signature())) return false;
+        String scope = encrypt(service.signature());
+        return !scope.isEmpty() && context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(GUIDE_SCREEN_CHOICE, choice.name())
+                .putString(GUIDE_SCREEN_SCOPE, scope).commit();
+    }
+
     static boolean save(Context context, TranslationProviderConfig value) {
+        return save(context, value, null);
+    }
+
+    static boolean save(Context context, TranslationProviderConfig value, GuideAiSettings guide) {
         TranslationProviderConfig config = value == null
                 ? new TranslationProviderConfig() : value.copy();
         String siliconFlowEncrypted = encrypt(config.siliconFlowApiKey);
@@ -48,15 +94,39 @@ final class TranslationSettingsStore {
         }
         String customEncrypted = encrypt(config.customApiKey);
         if (config.customApiKey.length() > 0 && customEncrypted.length() == 0) return false;
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        SharedPreferences.Editor editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
                 .putString("provider", config.provider)
                 .putString("region", config.region)
                 .putString("custom_base", config.customBaseUrl)
                 .putString("custom_model", config.customModel)
                 .putString(SILICONFLOW_API_KEY, siliconFlowEncrypted)
                 .putString(CUSTOM_API_KEY, customEncrypted)
-                .remove(LEGACY_API_KEY)
-                .commit();
+                .remove(LEGACY_API_KEY);
+        if (guide != null) {
+            String key = encrypt(guide.apiKey);
+            GuideAiSettings.Service chosen = guide.service(config);
+            String text = guide.textVerified(chosen) ? encrypt(guide.verifiedText) : "";
+            boolean imageVerified = chosen != null && guide.verifiedImage.equals(chosen.signature());
+            String image = imageVerified ? encrypt(guide.verifiedImage) : "";
+            GuideAiSettings.ScreenInput choice = chosen == null ? GuideAiSettings.ScreenInput.ASK
+                    : guide.screenInput(chosen);
+            String scope = choice == GuideAiSettings.ScreenInput.ASK ? "" : encrypt(chosen.signature());
+            if ((!guide.apiKey.isEmpty() && key.isEmpty())
+                    || (guide.textVerified(chosen) && text.isEmpty())
+                    || (imageVerified && image.isEmpty())
+                    || (choice != GuideAiSettings.ScreenInput.ASK && scope.isEmpty())) return false;
+            editor.putString("guide_mode", guide.mode)
+                    .putString("guide_shared_model", guide.sharedModel)
+                    .putString("guide_base", guide.baseUrl)
+                    .putString("guide_model", guide.model)
+                    .putString(GUIDE_KEY, key)
+                    .putString(GUIDE_TEXT, text)
+                    .putString(GUIDE_IMAGE, image)
+                    .putString(GUIDE_SCREEN_CHOICE, choice.name())
+                    .putString(GUIDE_SCREEN_SCOPE, scope);
+        }
+        return editor.commit();
     }
 
     static void migrateLegacyCiphertext(SharedPreferences prefs, String selectedProvider) {

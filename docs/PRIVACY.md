@@ -9,8 +9,8 @@ Heimdall does not provide a cloud account or operate its own analytics service.
 Profiles, macros, layout data, maps, guides, Canvas images, settings, imported
 icons, Translation regions, and automatic Profile recovery snapshots are stored
 locally by the App. They leave the App only when the player explicitly exports
-or shares them, except for recognized Translation text sent to the provider the
-player configured as described below.
+or shares them. The optional AI features described below send only the inputs
+needed to handle the player's request.
 
 Android platform backup is disabled for this Alpha. Players should use the
 explicit Profile export flow before uninstalling, changing signing channels, or
@@ -101,6 +101,21 @@ Translation provider settings are App-global. The API key is encrypted with an
 Android Keystore key and is not placed in Profile JSON or exported Profile
 bundles. A custom endpoint must use HTTPS. Removing App data or uninstalling
 Heimdall removes the locally stored provider configuration and encrypted key.
+
+### Ask Heimdall
+
+Ask Heimdall starts with local guides. Players can choose to reuse a Translation
+provider or configure a separate HTTPS chat endpoint. When a configured service
+handles a request, Heimdall may send the question, selected game title, relevant
+guide passages, and relevant conversation context to that provider. For an
+upper-screen request, players can choose local OCR or image sharing. With OCR,
+the provider can receive extracted text. With image sharing, the provider can
+receive the selected upper-screen image. The choice can be changed in AI Services.
+
+When online lookup is used, Heimdall may send lookup terms to public catalog or
+guide sites and fetch relevant pages. It keeps an active conversation in memory
+and writes Saved Q&A locally when the player saves an answer. Guide provider keys
+use Android Keystore encryption and are excluded from exported Profiles.
 
 ## Reports
 

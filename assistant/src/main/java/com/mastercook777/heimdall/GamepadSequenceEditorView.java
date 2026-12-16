@@ -10,6 +10,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
@@ -47,6 +48,7 @@ final class GamepadSequenceEditorView extends LinearLayout {
     private final TextView status;
     private final EditText intervalInput;
     private final EditText holdInput;
+    private final EditText repeatGapInput;
     private final EditText currentHoldInput;
     private final Button currentHoldToggle;
     private int directionX;
@@ -77,7 +79,7 @@ final class GamepadSequenceEditorView extends LinearLayout {
         LinearLayout deviceRow = row();
         deviceRow.setGravity(Gravity.CENTER_VERTICAL);
         content.addView(deviceRow, new LayoutParams(MATCH_PARENT, dp(26)));
-        TextView controller = label(context.getString(R.string.gamepad_compose_controller,
+        TextView controller = label(UiText.string(context, R.string.gamepad_compose_controller,
                 device.name, context.getString(device.dpadEncoding()
                         == GamepadSequenceComposer.DPAD_HAT
                         ? R.string.gamepad_compose_dpad_hat
@@ -88,7 +90,7 @@ final class GamepadSequenceEditorView extends LinearLayout {
 
         content.addView(stepLabel(R.string.gamepad_compose_builder_step),
                 new LayoutParams(MATCH_PARENT, dp(28)));
-        TextView builderHint = label(context.getString(R.string.gamepad_compose_builder_hint),
+        TextView builderHint = label(UiText.string(context, R.string.gamepad_compose_builder_hint),
                 10, false);
         builderHint.setTextColor(HeimdallUi.mutedTextColor(context));
         builderHint.setSingleLine(true);
@@ -122,7 +124,7 @@ final class GamepadSequenceEditorView extends LinearLayout {
                         : GamepadSequenceComposer.directionLabel(x, y);
                 Button button = choiceButton(glyph, () -> selectDirection(index));
                 button.setContentDescription(x == 0 && y == 0
-                        ? context.getString(R.string.gamepad_compose_no_direction) : glyph);
+                        ? UiText.string(context, R.string.gamepad_compose_no_direction) : glyph);
                 directionButtons[index] = button;
                 directionRow.addView(button);
             }
@@ -130,7 +132,7 @@ final class GamepadSequenceEditorView extends LinearLayout {
 
         LinearLayout buttonPanel = column();
         selectorRow.addView(buttonPanel, new LayoutParams(0, MATCH_PARENT, 65));
-        TextView buttonHeading = sectionLabel(context.getString(
+        TextView buttonHeading = sectionLabel(UiText.string(context,
                 R.string.gamepad_compose_buttons_available, supportedCount,
                 GamepadSequenceComposer.DIGITAL_BUTTONS.length));
         buttonPanel.addView(buttonHeading, new LayoutParams(MATCH_PARENT, dp(24)));
@@ -151,7 +153,7 @@ final class GamepadSequenceEditorView extends LinearLayout {
                 } else {
                     button.setEnabled(false);
                     button.setAlpha(0.38f);
-                    button.setContentDescription(context.getString(
+                    button.setContentDescription(UiText.string(context,
                             R.string.gamepad_compose_button_unavailable, spec.label));
                     unavailableActionButtons.add(button);
                 }
@@ -164,14 +166,14 @@ final class GamepadSequenceEditorView extends LinearLayout {
         LayoutParams holdRowParams = new LayoutParams(MATCH_PARENT, dp(54));
         holdRowParams.setMargins(0, dp(5), 0, 0);
         content.addView(holdRow, holdRowParams);
-        currentHoldToggle = secondaryButton(context.getString(
+        currentHoldToggle = secondaryButton(UiText.string(context,
                 R.string.gamepad_compose_long_hold), this::toggleCurrentHold);
         currentHoldToggle.setTextSize(10);
         holdRow.addView(currentHoldToggle, new LayoutParams(dp(132), MATCH_PARENT));
         currentHoldInput = timingField(holdRow,
                 R.string.gamepad_compose_long_hold_duration,
                 Integer.toString(GamepadSequenceComposer.DEFAULT_LONG_HOLD_MS));
-        TextView holdHint = label(context.getString(
+        TextView holdHint = label(UiText.string(context,
                 R.string.gamepad_compose_long_hold_hint), 9, false);
         holdHint.setTextColor(HeimdallUi.mutedTextColor(context));
         holdHint.setPadding(dp(8), 0, dp(2), 0);
@@ -193,20 +195,20 @@ final class GamepadSequenceEditorView extends LinearLayout {
         currentAction.setSingleLine(true);
         currentRow.addView(currentAction, new LayoutParams(0, MATCH_PARENT, 1));
 
-        Button clearCurrent = secondaryButton(context.getString(
+        Button clearCurrent = secondaryButton(UiText.string(context,
                 R.string.gamepad_compose_clear_current), this::clearCurrentAction);
         clearCurrent.setTextSize(10);
         LinearLayout.LayoutParams clearParams = new LinearLayout.LayoutParams(dp(82), MATCH_PARENT);
         clearParams.setMargins(dp(4), 0, dp(4), 0);
         currentRow.addView(clearCurrent, clearParams);
 
-        Button addAction = secondaryButton(context.getString(
+        Button addAction = secondaryButton(UiText.string(context,
                 R.string.gamepad_compose_add_action), this::addCurrentAction);
         HeimdallUi.applyPrimaryActionButton(context, addAction);
         addAction.setTextSize(10);
         currentRow.addView(addAction, new LinearLayout.LayoutParams(dp(96), MATCH_PARENT));
 
-        TextView modeWarning = label(context.getString(R.string.gamepad_compose_mode_warning),
+        TextView modeWarning = label(UiText.string(context, R.string.gamepad_compose_mode_warning),
                 9, false);
         modeWarning.setTextColor(HeimdallUi.mutedTextColor(context));
         modeWarning.setLineSpacing(0f, 1.04f);
@@ -219,7 +221,7 @@ final class GamepadSequenceEditorView extends LinearLayout {
         content.addView(sequenceHeader, new LayoutParams(MATCH_PARENT, dp(38)));
         sequenceTitle = stepLabel(R.string.gamepad_compose_sequence);
         sequenceHeader.addView(sequenceTitle, new LayoutParams(0, MATCH_PARENT, 1));
-        Button mirror = secondaryButton(context.getString(
+        Button mirror = secondaryButton(UiText.string(context,
                 R.string.gamepad_compose_mirror_horizontal), this::mirrorSequence);
         mirror.setTextSize(10);
         sequenceHeader.addView(mirror, new LayoutParams(dp(112), dp(34)));
@@ -243,8 +245,14 @@ final class GamepadSequenceEditorView extends LinearLayout {
                 Integer.toString(restored == null
                         ? GamepadSequenceComposer.DEFAULT_FINAL_HOLD_MS
                         : restored.finalHoldMs));
+        LinearLayout repeatRow = row();
+        content.addView(repeatRow, new LayoutParams(MATCH_PARENT, dp(58)));
+        repeatGapInput = timingField(repeatRow, R.string.gamepad_compose_repeat_gap,
+                Integer.toString(restored == null
+                        ? GamepadSequenceComposer.DEFAULT_REPEAT_GAP_MS
+                        : restored.repeatGapMs));
 
-        status = label(context.getString(R.string.gamepad_compose_timing_hint), 10, false);
+        status = label(UiText.string(context, R.string.gamepad_compose_timing_hint), 10, false);
         status.setTextColor(HeimdallUi.mutedTextColor(context));
         status.setLineSpacing(0f, 1.06f);
         status.setPadding(dp(4), dp(6), dp(4), dp(4));
@@ -268,6 +276,7 @@ final class GamepadSequenceEditorView extends LinearLayout {
         binder.bind(currentHoldInput);
         binder.bind(intervalInput);
         binder.bind(holdInput);
+        binder.bind(repeatGapInput);
     }
 
     boolean hasFrames() {
@@ -276,13 +285,14 @@ final class GamepadSequenceEditorView extends LinearLayout {
 
     String buildSequence() {
         return GamepadSequenceComposer.build(frames, device.dpadEncoding(),
-                timingValue(intervalInput, 40), timingValue(holdInput, 60));
+                timingValue(intervalInput, 40), timingValue(holdInput, 60), repeatGapValue());
     }
 
     boolean exceedsReplayDurationLimit() {
         return GamepadSequenceComposer.durationMs(frames,
                 timingValue(intervalInput, GamepadSequenceComposer.DEFAULT_FRAME_INTERVAL_MS),
-                timingValue(holdInput, GamepadSequenceComposer.DEFAULT_FINAL_HOLD_MS))
+                timingValue(holdInput, GamepadSequenceComposer.DEFAULT_FINAL_HOLD_MS),
+                repeatGapValue())
                 > GamepadSequencePolicy.MAX_REPLAY_DURATION_MS;
     }
 
@@ -316,14 +326,14 @@ final class GamepadSequenceEditorView extends LinearLayout {
             return;
         }
         if (frames.size() >= GamepadSequenceComposer.MAX_FRAMES) {
-            showStatus(getResources().getQuantityString(R.plurals.gamepad_compose_action_limit,
+            showStatus(UiText.quantity(getContext(), R.plurals.gamepad_compose_action_limit,
                     GamepadSequenceComposer.MAX_FRAMES, GamepadSequenceComposer.MAX_FRAMES));
             return;
         }
         frames.add(frame);
         int addedIndex = frames.size();
         clearCurrentAction();
-        showStatus(getResources().getString(R.string.gamepad_compose_action_added, addedIndex));
+        showStatus(UiText.string(getContext(), R.string.gamepad_compose_action_added, addedIndex));
         renderSequence();
     }
 
@@ -396,9 +406,9 @@ final class GamepadSequenceEditorView extends LinearLayout {
                 currentLongHold ? holdValue(currentHoldInput,
                         GamepadSequenceComposer.DEFAULT_LONG_HOLD_MS) : 0);
         String value = frame.isEmpty()
-                ? getContext().getString(R.string.gamepad_compose_current_action_empty)
+                ? UiText.string(getContext(), R.string.gamepad_compose_current_action_empty)
                 : displayLabel(frame);
-        currentAction.setText(getContext().getString(
+        currentAction.setText(UiText.string(getContext(),
                 R.string.gamepad_compose_current_action, value));
     }
 
@@ -416,11 +426,11 @@ final class GamepadSequenceEditorView extends LinearLayout {
         if (sequenceList == null || sequenceTitle == null) {
             return;
         }
-        sequenceTitle.setText(getContext().getString(R.string.gamepad_compose_sequence_count,
+        sequenceTitle.setText(UiText.string(getContext(), R.string.gamepad_compose_sequence_count,
                 frames.size(), GamepadSequenceComposer.MAX_FRAMES));
         sequenceList.removeAllViews();
         if (frames.isEmpty()) {
-            TextView empty = label(getContext().getString(
+            TextView empty = label(UiText.string(getContext(),
                     R.string.gamepad_compose_sequence_empty), 10, false);
             empty.setTextColor(HeimdallUi.mutedTextColor(getContext()));
             empty.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
@@ -438,7 +448,7 @@ final class GamepadSequenceEditorView extends LinearLayout {
             itemLabel.setSingleLine(true);
             item.addView(itemLabel, new LayoutParams(0, MATCH_PARENT, 1));
             ImageButton delete = iconButton(R.drawable.ic_trash,
-                    getContext().getString(
+                    UiText.string(getContext(),
                             R.string.gamepad_compose_remove_action, index + 1), true, () -> {
                 frames.remove(frameIndex);
                 showStatus(R.string.gamepad_compose_timing_hint);
@@ -452,7 +462,7 @@ final class GamepadSequenceEditorView extends LinearLayout {
     private String displayLabel(GamepadSequenceComposer.Frame frame) {
         String label = frame.displayLabel();
         return frame.holdOverrideMs > 0
-                ? getContext().getString(R.string.gamepad_compose_hold_suffix,
+                ? UiText.string(getContext(), R.string.gamepad_compose_hold_suffix,
                         label, frame.holdOverrideMs)
                 : label;
     }
@@ -468,6 +478,8 @@ final class GamepadSequenceEditorView extends LinearLayout {
         EditText input = new EditText(getContext());
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        input.setSelectAllOnFocus(true);
         input.setText(value);
         input.setTextSize(12);
         input.setGravity(Gravity.CENTER);
@@ -475,6 +487,15 @@ final class GamepadSequenceEditorView extends LinearLayout {
         input.setBackground(HeimdallUi.fieldPanel(getContext(), 7));
         field.addView(input, new LayoutParams(MATCH_PARENT, dp(36)));
         return input;
+    }
+
+    private int repeatGapValue() {
+        try {
+            return GamepadSequenceComposer.clampRepeatGap(
+                    Integer.parseInt(repeatGapInput.getText().toString().trim()));
+        } catch (NumberFormatException ignored) {
+            return GamepadSequenceComposer.DEFAULT_REPEAT_GAP_MS;
+        }
     }
 
     private int timingValue(EditText input, int fallback) {

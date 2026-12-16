@@ -10,6 +10,22 @@ final class ThemeCncColors {
     static final int FIELD = 5;
     static final int INPUT_FRAME = 6;
     private static final int SURFACE_COUNT = 7;
+    private static final TouchBorder DEFAULT_TOUCH_BORDER = new TouchBorder(
+            new int[]{0xFFDCE1E4, 0xFF929CA3, 0xFF56616A},
+            new int[]{0xFFFFFFFF, 0xFFFFFFFF, 0xFFFDFDFC, 0xFFD9DEE1},
+            new int[]{0xFF7F898F, 0xFF626D74, 0xFF465159});
+
+    static final class TouchBorder {
+        final int[] shell;
+        final int[] rim;
+        final int[] separator;
+
+        TouchBorder(int[] shell, int[] rim, int[] separator) {
+            this.shell = shell;
+            this.rim = rim;
+            this.separator = separator;
+        }
+    }
 
     static final class Surface {
         final int roleColor;
@@ -47,6 +63,7 @@ final class ThemeCncColors {
     }
 
     private final Surface[] surfaces;
+    final TouchBorder touchBorder;
     final int menuFill;
     final int menuSelectedFill;
     final int menuMutedFill;
@@ -65,6 +82,18 @@ final class ThemeCncColors {
             int menuEdge, int menuMutedEdge, int menuPanelFill,
             int fullscreenToolbarTop, int fullscreenToolbarBottom,
             int fullscreenToolbarEdgeTop, int fullscreenToolbarEdgeBottom) {
+        this(flush, raised, inset, control, shallowInset, field, inputFrame,
+                menuFill, menuSelectedFill, menuMutedFill, menuEdge, menuMutedEdge,
+                menuPanelFill, fullscreenToolbarTop, fullscreenToolbarBottom,
+                fullscreenToolbarEdgeTop, fullscreenToolbarEdgeBottom, DEFAULT_TOUCH_BORDER);
+    }
+
+    ThemeCncColors(Surface flush, Surface raised, Surface inset,
+            Surface control, Surface shallowInset, Surface field, Surface inputFrame,
+            int menuFill, int menuSelectedFill, int menuMutedFill,
+            int menuEdge, int menuMutedEdge, int menuPanelFill,
+            int fullscreenToolbarTop, int fullscreenToolbarBottom,
+            int fullscreenToolbarEdgeTop, int fullscreenToolbarEdgeBottom, TouchBorder touchBorder) {
         surfaces = new Surface[]{flush, raised, inset, control,
                 shallowInset, field, inputFrame};
         for (Surface surface : surfaces) {
@@ -82,6 +111,7 @@ final class ThemeCncColors {
         this.fullscreenToolbarBottom = fullscreenToolbarBottom;
         this.fullscreenToolbarEdgeTop = fullscreenToolbarEdgeTop;
         this.fullscreenToolbarEdgeBottom = fullscreenToolbarEdgeBottom;
+        this.touchBorder = touchBorder;
     }
 
     Surface surface(int role) {

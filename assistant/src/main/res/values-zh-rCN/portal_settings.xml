@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="portal_settings_stop_all">关闭全部界门</string>
+    <string name="portal_settings_unsaved">有未保存更改</string>
+    <string name="portal_settings_saved">更改已保存</string>
+    <string name="portal_settings_upper_screen">上屏区域</string>
+    <string name="portal_settings_recording">正在录制上屏</string>
+    <string name="portal_settings_view_hint">实时查看上屏区域</string>
+    <string name="portal_settings_touch_hint">单指触摸会操作上屏</string>
+    <string name="portal_settings_touch_unavailable">交互权限未就绪</string>
+    <string name="portal_settings_display">显示参数</string>
+    <string name="portal_settings_collapse">收起显示参数</string>
+    <string name="portal_settings_expand">展开显示参数</string>
+    <string name="portal_settings_region_diagram">上屏选区示意</string>
+    <string name="portal_settings_leave_title">界门有未保存的更改</string>
+    <string name="portal_settings_leave_hint">可返回界门保存，也可以放弃更改后离开。</string>
+    <string name="portal_settings_leave_discard">放弃更改并离开</string>
+    <string name="portal_settings_layout_changed">界门布局已变更，请重新打开界门设置。</string>
+</resources>

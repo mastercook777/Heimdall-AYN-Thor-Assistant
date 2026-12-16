@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_layout_profile_scope">目前設定檔 · %1$s</string>
+    <string name="home_layout_current">目前版面</string>
+    <string name="home_layout_saved">已儲存</string>
+    <string name="home_layout_preview">方案預覽</string>
+    <string name="home_layout_show_current">查看目前版面</string>
+    <string name="home_layout_schemes">版面方案</string>
+    <string name="home_layout_starter">通用入門</string>
+    <string name="home_layout_starter_detail">觸控與常用功能</string>
+    <string name="home_layout_action">動作與連招</string>
+    <string name="home_layout_action_detail">巨集按鈕集中在右側</string>
+    <string name="home_layout_reference">邊玩邊查</string>
+    <string name="home_layout_reference_detail">主要空間留給畫布</string>
+    <string name="home_layout_edit">編輯目前版面</string>
+    <string name="home_layout_continue">繼續編輯草稿</string>
+    <string name="home_layout_use_draft">用作草稿</string>
+    <string name="home_layout_preview_hint">點選方案比較模組與位置。</string>
+    <string name="home_layout_draft_pending">目前設定檔有一份未儲存的版面草稿。</string>
+    <string name="home_layout_replaced">替換：%1$s</string>
+    <string name="home_layout_removed">移除：%1$s</string>
+    <string name="home_layout_kept">沿用設定：%1$s</string>
+    <string name="home_layout_save_hint">已錄製的巨集會保留。儲存版面後生效。</string>
+    <string name="home_layout_replace_draft">替換版面草稿？</string>
+    <string name="home_layout_replace_draft_hint">此方案將替換未儲存的編輯。在編輯器儲存後才會套用。</string>
+    <string name="home_layout_empty">空白版面</string>
+</resources>

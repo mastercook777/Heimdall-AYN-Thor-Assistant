@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="controls_modes">Control mode</string>
+    <string name="controls_mode_compatible_detail">Mirror upper-screen touch</string>
+    <string name="controls_mode_aim_detail">Make small aim corrections</string>
+    <string name="controls_mode_stick_detail">Turn the camera by touch</string>
+    <string name="controls_mode_enhanced_detail">Use the Thor touch route</string>
+    <string name="controls_mode_mouse_detail">Move the upper-screen cursor</string>
+    <string name="controls_mode_unavailable">Unavailable</string>
+    <string name="controls_draft_status">Unsaved</string>
+    <string name="controls_effective_mode">Active mode · %1$s</string>
+</resources>

@@ -211,7 +211,7 @@ final class KeyboardPadView extends ViewGroup {
             setClickable(true);
             setFocusable(true);
             setContentDescription(key.isHeimdallAction()
-                    ? context.getString(R.string.keypad_action_open_full_keyboard)
+                    ? UiText.string(context, R.string.keypad_action_open_full_keyboard)
                     : KeyboardKeyCatalog.bindingSummary(key.binding));
             loadIcon();
             applySurface(false);
@@ -355,7 +355,7 @@ final class KeyboardPadView extends ViewGroup {
             }
             String customLabel = key.display.label;
             String fallbackLabel = key.isHeimdallAction()
-                    ? getContext().getString(R.string.keypad_action_open_full_keyboard_short)
+                    ? UiText.string(getContext(), R.string.keypad_action_open_full_keyboard_short)
                     : KeyboardKeyCatalog.bindingSummary(key.binding);
             String label = customLabel.isEmpty() && (key.display.isEmpty() || icon == null)
                     ? fallbackLabel : customLabel;
@@ -397,7 +397,7 @@ final class KeyboardPadView extends ViewGroup {
             touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
             setClickable(true);
             setLongClickable(false);
-            setContentDescription(context.getString(R.string.keyboard_pad_edit_control_description));
+            setContentDescription(UiText.string(context, R.string.keyboard_pad_edit_control_description));
         }
 
         @Override

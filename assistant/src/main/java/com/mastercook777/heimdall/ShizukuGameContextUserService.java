@@ -24,6 +24,8 @@ public final class ShizukuGameContextUserService extends Binder {
     static final String DESCRIPTOR = BuildConfig.APPLICATION_ID + ".IGameContext";
     static final int TRANSACTION_QUERY_CONTEXT = IBinder.FIRST_CALL_TRANSACTION;
     static final int TRANSACTION_SET_MONITOR_PAUSED = TRANSACTION_QUERY_CONTEXT + 1;
+    static final int TRANSACTION_QUERY_UPPER_CONTEXT = TRANSACTION_QUERY_CONTEXT + 2;
+    private static final long GUIDE_BOOTSTRAP_WAIT_MS = 900L;
 
     private static final long EDEN_LABEL_PAIR_WINDOW_MS = 15_000L;
     private static final long STREAM_PID_CHECK_INTERVAL_MS = 750L;
@@ -52,6 +54,8 @@ public final class ShizukuGameContextUserService extends Binder {
     private String cachedActivityPackage = "";
     private int cachedActivityState = AetherSx2GameContext.ACTIVITY_UNKNOWN;
     private long cachedActivityCheckedAt;
+    private UpperGameActivity guideActivity;
+    private long minimumGuideLaunchAt;
     private final Thread monitorThread;
 
     public ShizukuGameContextUserService() {
@@ -83,39 +87,92 @@ public final class ShizukuGameContextUserService extends Binder {
             return true;
         }
         if (code == TRANSACTION_QUERY_CONTEXT) {
-            String packageName = safe(data.readString());
-            if (!ShizukuGameContextController.isSupportedPackage(packageName)) {
-                writeReply(reply, "", AetherSx2GameContext.ACTIVITY_UNKNOWN,
-                        -1, "", "", 0L, "", "", false);
-                return true;
-            }
-            setMonitorPaused(false);
-            selectTarget(packageName);
-            int activityState = GameNativeGameContext.supportsPackage(packageName)
-                    || isPositiveLaunchPackage(packageName)
-                    ? AetherSx2GameContext.ACTIVITY_UNKNOWN
-                    : currentActivityState(packageName);
-            synchronized (lock) {
-                boolean ready = packageName.equals(monitoredPackage)
-                        && streamProcessIsCurrent(packageName, monitoredPid);
-                if (GameNativeGameContext.supportsPackage(packageName)) {
-                    activityState = gameNativeState;
-                } else if (ready && shouldClearForPackage(packageName, activityState,
-                        cachedActivityCheckedAt, observedAt)) {
-                    clearIdentityLocked(cachedActivityCheckedAt);
-                }
-                writeReply(reply, packageName, activityState,
-                        ready ? monitoredPid : -1,
-                        ready ? activeValue : "",
-                        ready ? activeLabel : "",
-                        ready ? observedAt : 0L,
-                        ready ? activePlatformValue : "",
-                        ready ? activePlatformLabel : "",
-                        ready && activePlatformAffectsContentIdentity);
+            queryContext(safe(data.readString()), null, reply);
+            return true;
+        }
+        if (code == TRANSACTION_QUERY_UPPER_CONTEXT) {
+            UpperGameActivity upper = UpperGameActivity.read();
+            reply.writeNoException();
+            reply.writeString(upper == null ? "" : upper.foreground.packageName);
+            if (upper != null) {
+                reply.writeString(upper.foreground.className);
+                reply.writeString(upper.recordId);
+                reply.writeLong(upper.foreground.observedAtMs);
+                queryContext(upper.foreground.packageName, upper, reply);
             }
             return true;
         }
         return super.onTransact(code, data, reply, flags);
+    }
+
+    private void queryContext(String packageName, UpperGameActivity upper, Parcel reply) {
+        if (!ShizukuGameContextController.isSupportedPackage(packageName)) {
+            if (upper != null) selectTarget("");
+            writeReply(reply, "", AetherSx2GameContext.ACTIVITY_UNKNOWN,
+                    -1, "", "", 0L, "", "", false);
+            return;
+        }
+        setMonitorPaused(false);
+        selectTarget(packageName);
+        boolean liveActivityContract = !GameNativeGameContext.supportsPackage(packageName)
+                && !isPositiveLaunchPackage(packageName);
+        int activityState = !liveActivityContract ? AetherSx2GameContext.ACTIVITY_UNKNOWN
+                : upper == null ? currentActivityState(packageName)
+                : classifyActivityLine(packageName, upper.forDetector());
+        long freshAfter = upper == null ? 0L : guideLaunchBoundary(upper);
+        if (upper != null && activityState != AetherSx2GameContext.ACTIVITY_MAIN) {
+            awaitGuideBootstrap(packageName, freshAfter);
+        }
+        synchronized (lock) {
+            boolean ready = packageName.equals(monitoredPackage)
+                    && streamProcessIsCurrent(packageName, monitoredPid);
+            if (GameNativeGameContext.supportsPackage(packageName)) {
+                activityState = gameNativeState;
+            } else if (ready) {
+                long checkedAt = upper == null ? cachedActivityCheckedAt : upper.foreground.observedAtMs;
+                if (shouldClearForPackage(packageName, activityState, checkedAt, observedAt)) {
+                    clearIdentityLocked(checkedAt);
+                }
+            }
+            boolean currentEvidence = ready && observedAt >= freshAfter;
+            writeReply(reply, packageName, activityState, ready ? monitoredPid : -1,
+                    currentEvidence ? activeValue : "", currentEvidence ? activeLabel : "",
+                    currentEvidence ? observedAt : 0L, currentEvidence ? activePlatformValue : "",
+                    currentEvidence ? activePlatformLabel : "",
+                    currentEvidence && activePlatformAffectsContentIdentity);
+        }
+    }
+
+    private long guideLaunchBoundary(UpperGameActivity upper) {
+        synchronized (lock) {
+            if (guideActivity == null || !guideActivity.foreground.packageName.equals(
+                    upper.foreground.packageName)) {
+                minimumGuideLaunchAt = 0L;
+            } else if (!guideActivity.sameRecord(upper)) {
+                minimumGuideLaunchAt = guideActivity.foreground.observedAtMs;
+            }
+            guideActivity = upper;
+            return minimumGuideLaunchAt;
+        }
+    }
+
+    private void awaitGuideBootstrap(String packageName, long freshAfter) {
+        long deadline = android.os.SystemClock.elapsedRealtime() + GUIDE_BOOTSTRAP_WAIT_MS;
+        synchronized (lock) {
+            while (!destroyed && packageName.equals(requestedPackage)
+                    && (!packageName.equals(monitoredPackage) || activeValue.isEmpty()
+                        || observedAt < freshAfter
+                        || (EdenGameContext.supportsPackage(packageName) && activeLabel.isEmpty()))) {
+                long remaining = deadline - android.os.SystemClock.elapsedRealtime();
+                if (remaining <= 0L) return;
+                try {
+                    lock.wait(remaining);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+        }
     }
 
     public void destroy() {
@@ -267,6 +324,7 @@ public final class ShizukuGameContextUserService extends Binder {
             activePlatformLabel = best.platformLabel;
             activePlatformAffectsContentIdentity = best.platformAffectsContentIdentity;
             observedAt = best.observedAt;
+            lock.notifyAll();
         }
     }
 
@@ -509,6 +567,7 @@ public final class ShizukuGameContextUserService extends Binder {
                 activeLabel = "";
             }
             observedAt = timestamp;
+            lock.notifyAll();
         }
     }
 
@@ -521,6 +580,7 @@ public final class ShizukuGameContextUserService extends Binder {
             activeLabel = "";
             observedAt = timestamp;
             gameNativeState = GameNativeGameContext.STATE_ACTIVE;
+            lock.notifyAll();
         }
     }
 

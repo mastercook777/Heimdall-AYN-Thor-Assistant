@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_service_title">AI 服务</string>
+    <string name="ai_service_summary">管理翻译和 Ask Heimdall 使用的模型服务。</string>
+    <string name="ai_service_guide">攻略问答</string>
+    <string name="ai_service_shared">共用翻译服务</string>
+    <string name="ai_service_separate">单独配置</string>
+    <string name="ai_service_local">仅本地攻略</string>
+    <string name="ai_service_local_help">搜索当前 Profile 里的笔记和本地文字攻略。</string>
+    <string name="ai_service_shared_help">共用翻译服务的地址和 Key。</string>
+    <string name="ai_service_optional_model">攻略模型（可选）</string>
+    <string name="ai_service_incomplete">请先填写服务地址、模型和 Key。</string>
+    <string name="ai_service_text_ready">文字问答已验证</string>
+    <string name="ai_service_text_untested">文字问答未测试</string>
+    <string name="ai_service_vision_ready">已允许向该模型发送上屏截图</string>
+    <string name="ai_service_vision_ocr">上屏线索使用本机文字识别</string>
+    <string name="ai_service_search_public">可检索本地攻略和公开攻略网站</string>
+    <string name="ai_service_search_notice">联网查攻略时会向公开攻略网站发送游戏名称和检索关键词。</string>
+    <string name="ai_service_test_text">测试文字问答</string>
+    <string name="ai_service_test_vision">测试看图</string>
+    <string name="ai_service_test_help">看图测试为可选项，只发送示例色块，用于检查模型的图片输入能力。</string>
+    <string name="ai_service_test_success">测试通过。如果更改了服务配置，请点保存。</string>
+    <string name="ai_service_test_failed">模型未通过测试。请检查服务、Key 和模型。</string>
+    <string name="guide_ai_image_notice">问题、相关攻略片段和上屏截图可能会发送给所配置的 AI 服务。</string>
+    <string name="guide_ai_text_notice">问题、相关攻略片段和本机识别的画面文字会发送给所配置的 AI 服务。</string>
+    <string name="guide_ai_no_local_evidence">本地攻略没有匹配的原文。你可以导入文字攻略，或换个问题。</string>
+    <string name="ai_service_vision_ask">首次问上屏时询问是否发送截图</string>
+    <string name="guide_ai_screen_choice_prompt">要发送上屏截图，还是只用识别出的文字？Heimdall 会记住你对当前服务和模型的选择。</string>
+    <string name="guide_ai_screen_send">发送截图</string>
+    <string name="guide_ai_screen_ocr">只用上屏文字</string>
+    <string name="guide_ai_screen_choice_failed">没能保存上屏分享设置，请重试。</string>
+    <string name="guide_ai_ocr_answer">依据上屏文字识别</string>
+</resources>

@@ -646,17 +646,17 @@ final class CanvasWidgetView extends FrameLayout {
             return;
         }
         if (!interactionEnabled) {
-            statusView.setText(R.string.canvas_save_layout_first);
+            UiText.setText(statusView, R.string.canvas_save_layout_first);
         } else if (state == State.EMPTY) {
-            statusView.setText(R.string.canvas_add_image);
+            UiText.setText(statusView, R.string.canvas_add_image);
         } else if (state == State.LOADING) {
-            statusView.setText(R.string.canvas_loading);
+            UiText.setText(statusView, R.string.canvas_loading);
         } else if (state == State.MISSING) {
-            statusView.setText(R.string.canvas_image_missing);
+            UiText.setText(statusView, R.string.canvas_image_missing);
         } else if (state == State.PLATFORM_UNSUPPORTED) {
-            statusView.setText(R.string.canvas_animation_platform_unsupported);
+            UiText.setText(statusView, R.string.canvas_animation_platform_unsupported);
         } else {
-            statusView.setText(R.string.canvas_decode_error);
+            UiText.setText(statusView, R.string.canvas_decode_error);
         }
     }
 

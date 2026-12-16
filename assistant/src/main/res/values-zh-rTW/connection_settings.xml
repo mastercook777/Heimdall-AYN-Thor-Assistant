@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connection_advanced_feature_hint">用於手把巨集、精準瞄準和虛擬滑鼠等功能</string>
+    <string name="connection_advanced_unavailable_hint">手把巨集、精準瞄準和虛擬滑鼠暫時無法使用。</string>
+    <string name="connection_thor_direct">Thor 直連</string>
+    <string name="connection_thor_direct_hint">支援的 Thor 韌體 · 實驗性</string>
+    <string name="connection_shizuku">Shizuku</string>
+    <string name="connection_shizuku_route_hint">直連無法使用時可改用</string>
+    <string name="connection_shizuku_device_hint">用於啟用進階控制</string>
+    <string name="connection_accessibility">無障礙服務</string>
+    <string name="connection_permission_settings">權限設定</string>
+    <string name="connection_manage_direct">管理直連</string>
+    <string name="connection_manage_direct_hint">關閉 Heimdall 的 Thor 直連後，可隨時在這裡重新啟用。</string>
+    <string name="connection_shizuku_manage_permission">管理權限</string>
+    <string name="connection_state_auth_pending">待授權</string>
+    <string name="connection_state_prepare_pending">待準備</string>
+    <string name="connection_state_service_stopped">未執行</string>
+    <string name="connection_retry_direct">重試連線</string>
+    <string name="connection_technical_disclosure">技術細節</string>
+    <string name="connection_direct_unsupported">不支援</string>
+</resources>

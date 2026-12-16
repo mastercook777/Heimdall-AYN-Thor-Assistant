@@ -80,14 +80,28 @@ public final class ProfileStore {
     }
 
     public static String profilesToJson(List<GameProfile> profiles) {
+        return serializeProfiles(profiles, null).toString();
+    }
+
+    private static JSONArray serializeProfiles(List<GameProfile> profiles, Context exportContext) {
         JSONArray array = new JSONArray();
         for (GameProfile profile : profiles) {
             try {
-                array.put(profile.toJson());
+                JSONObject object = profile.toJson();
+                String themeId = profile.normalizedThemeId();
+                if (exportContext != null && CustomThemeStore.isLocalId(themeId)) {
+                    String baseId = CustomThemeStore.portableBaseId(exportContext, themeId);
+                    if (baseId.isEmpty()) {
+                        object.remove("themeId");
+                    } else {
+                        object.put("themeId", baseId);
+                    }
+                }
+                array.put(object);
             } catch (JSONException ignored) {
             }
         }
-        return array.toString();
+        return array;
     }
 
     static String rawProfilesJson(Context context) {
@@ -95,16 +109,17 @@ public final class ProfileStore {
                 .getString(KEY_PROFILES, "");
     }
 
-    public static String profilesToExportJson(List<GameProfile> profiles, String exportedAt) {
+    static String profilesToExportJson(Context context, List<GameProfile> profiles, String exportedAt) {
+        JSONArray exported = serializeProfiles(profiles, context);
         JSONObject object = new JSONObject();
         try {
             object.put("app", "Heimdall");
             object.put("type", "profiles");
             object.put("version", 1);
             object.put("exportedAt", exportedAt == null ? "" : exportedAt);
-            object.put("profiles", new JSONArray(profilesToJson(profiles)));
+            object.put("profiles", exported);
         } catch (JSONException ignored) {
-            return profilesToJson(profiles);
+            return exported.toString();
         }
         return object.toString();
     }

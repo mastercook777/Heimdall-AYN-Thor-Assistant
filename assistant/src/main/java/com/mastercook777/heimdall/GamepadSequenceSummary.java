@@ -133,11 +133,11 @@ public final class GamepadSequenceSummary {
 
         String title = renderGroups(context, groups);
         if (title.length() == 0) {
-            title = context.getString(R.string.gamepad_summary_generic);
+            title = UiText.string(context, R.string.gamepad_summary_generic);
         }
         String kind = sequenceKind(context, groups, containsAnalog);
         String duration = replayDurationLabel(context, replayDurationMs);
-        String events = context.getResources().getQuantityString(
+        String events = UiText.quantity(context,
                 R.plurals.gamepad_summary_event_count, eventCount, eventCount);
         boolean hitLimit = eventCount >= MAX_CAPTURED_EVENTS;
         String subtitle = context.getString(hitLimit
@@ -149,7 +149,7 @@ public final class GamepadSequenceSummary {
 
     private static GamepadSequenceSummary empty(Context context) {
         return new GamepadSequenceSummary(false,
-                context.getString(R.string.gamepad_summary_empty), "", 0, 0L,
+                UiText.string(context, R.string.gamepad_summary_empty), "", 0, 0L,
                 false, false);
     }
 
@@ -242,11 +242,11 @@ public final class GamepadSequenceSummary {
 
         String title = renderGroups(context, groups);
         if (title.length() == 0) {
-            title = context.getString(R.string.gamepad_summary_generic);
+            title = UiText.string(context, R.string.gamepad_summary_generic);
         }
         String kind = sequenceKind(context, groups, containsAnalog);
         String duration = replayDurationLabel(context, replayDurationMs);
-        String events = context.getResources().getQuantityString(
+        String events = UiText.quantity(context,
                 R.plurals.gamepad_summary_event_count, eventCount, eventCount);
         boolean hitLimit = eventCount >= MAX_CAPTURED_EVENTS;
         String subtitle = context.getString(hitLimit
@@ -329,7 +329,7 @@ public final class GamepadSequenceSummary {
         }
         String sequence = join(compressed, " \u00b7 ");
         return compressed.size() > 1
-                ? context.getString(R.string.gamepad_summary_sequence, sequence) : sequence;
+                ? UiText.string(context, R.string.gamepad_summary_sequence, sequence) : sequence;
     }
 
     private static String sequenceKind(Context context, List<List<String>> groups,
@@ -345,25 +345,25 @@ public final class GamepadSequenceSummary {
             }
         }
         if (nonEmptyGroups > 1) {
-            return context.getString(R.string.gamepad_summary_kind_sequence);
+            return UiText.string(context, R.string.gamepad_summary_kind_sequence);
         }
         if (firstGroupSize > 1) {
-            return context.getString(R.string.gamepad_summary_kind_chord);
+            return UiText.string(context, R.string.gamepad_summary_kind_chord);
         }
         if (containsAnalog) {
-            return context.getString(R.string.gamepad_summary_kind_analog);
+            return UiText.string(context, R.string.gamepad_summary_kind_analog);
         }
-        return context.getString(R.string.gamepad_summary_kind_single);
+        return UiText.string(context, R.string.gamepad_summary_kind_single);
     }
 
     private static String replayDurationLabel(Context context, long durationMs) {
         if (durationMs < 100L) {
-            return context.getString(R.string.gamepad_summary_duration_short);
+            return UiText.string(context, R.string.gamepad_summary_duration_short);
         }
         if (durationMs < 1000L) {
-            return context.getString(R.string.gamepad_summary_duration_ms, durationMs);
+            return UiText.string(context, R.string.gamepad_summary_duration_ms, durationMs);
         }
-        return context.getString(R.string.gamepad_summary_duration_seconds,
+        return UiText.string(context, R.string.gamepad_summary_duration_seconds,
                 durationMs / 1000f);
     }
 
@@ -383,17 +383,17 @@ public final class GamepadSequenceSummary {
             case 317: return "L3";
             case 318: return "R3";
             case GamepadSequencePolicy.KEY_BACK:
-                return context.getString(R.string.gamepad_system_key_back);
+                return UiText.string(context, R.string.gamepad_system_key_back);
             case GamepadSequencePolicy.KEY_HOME:
-                return context.getString(R.string.gamepad_system_key_home);
+                return UiText.string(context, R.string.gamepad_system_key_home);
             case GamepadSequencePolicy.KEY_RECENT_APPS:
             case GamepadSequencePolicy.KEY_APPSELECT:
-                return context.getString(R.string.gamepad_system_key_recents);
+                return UiText.string(context, R.string.gamepad_system_key_recents);
             case 544: return "\u2191";
             case 545: return "\u2193";
             case 546: return "\u2190";
             case 547: return "\u2192";
-            default: return context.getString(R.string.gamepad_summary_button_unknown, code);
+            default: return UiText.string(context, R.string.gamepad_summary_button_unknown, code);
         }
     }
 
@@ -416,18 +416,18 @@ public final class GamepadSequenceSummary {
     private static String analogLabel(Context context, int code,
             int rightStickAxisX, int rightStickAxisY) {
         if (code == rightStickAxisX || code == rightStickAxisY) {
-            return context.getString(R.string.gamepad_summary_right_stick);
+            return UiText.string(context, R.string.gamepad_summary_right_stick);
         }
         if (code == ABS_X || code == ABS_Y) {
-            return context.getString(R.string.gamepad_summary_left_stick);
+            return UiText.string(context, R.string.gamepad_summary_left_stick);
         }
         if (code == ABS_Z && code != rightStickAxisX && code != rightStickAxisY) {
             return rightStickAxisX >= 0 && rightStickAxisY >= 0 ? "L2"
-                    : context.getString(R.string.gamepad_summary_analog_input);
+                    : UiText.string(context, R.string.gamepad_summary_analog_input);
         }
         if (code == ABS_RZ && code != rightStickAxisX && code != rightStickAxisY) {
             return rightStickAxisX >= 0 && rightStickAxisY >= 0 ? "R2"
-                    : context.getString(R.string.gamepad_summary_analog_input);
+                    : UiText.string(context, R.string.gamepad_summary_analog_input);
         }
         if (code == ABS_GAS) {
             return "R2";
@@ -435,7 +435,7 @@ public final class GamepadSequenceSummary {
         if (code == ABS_BRAKE) {
             return "L2";
         }
-        return context.getString(R.string.gamepad_summary_analog_input);
+        return UiText.string(context, R.string.gamepad_summary_analog_input);
     }
 
     private static String join(List<String> values, String separator) {

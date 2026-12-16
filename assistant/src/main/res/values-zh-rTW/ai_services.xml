@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_service_title">AI 服務</string>
+    <string name="ai_service_summary">管理翻譯和 Ask Heimdall 使用的模型服務。</string>
+    <string name="ai_service_guide">攻略問答</string>
+    <string name="ai_service_shared">共用翻譯服務</string>
+    <string name="ai_service_separate">獨立設定</string>
+    <string name="ai_service_local">僅本機攻略</string>
+    <string name="ai_service_local_help">搜尋目前 Profile 裡的筆記和本機文字攻略。</string>
+    <string name="ai_service_shared_help">共用翻譯服務的網址和 Key。</string>
+    <string name="ai_service_optional_model">攻略模型（選填）</string>
+    <string name="ai_service_incomplete">請先填寫服務網址、模型和 Key。</string>
+    <string name="ai_service_text_ready">文字問答已驗證</string>
+    <string name="ai_service_text_untested">文字問答尚未測試</string>
+    <string name="ai_service_vision_ready">已允許向此模型傳送上螢幕截圖</string>
+    <string name="ai_service_vision_ocr">上螢幕線索使用本機文字辨識</string>
+    <string name="ai_service_search_public">可搜尋本機攻略和公開攻略網站</string>
+    <string name="ai_service_search_notice">網路搜尋攻略時會向公開攻略網站傳送遊戲名稱與搜尋關鍵字。</string>
+    <string name="ai_service_test_text">測試文字問答</string>
+    <string name="ai_service_test_vision">測試圖片輸入</string>
+    <string name="ai_service_test_help">看圖測試為選用項目，只傳送範例色塊，用於檢查模型的圖片輸入能力。</string>
+    <string name="ai_service_test_success">測試通過。如果已修改服務設定，請點儲存。</string>
+    <string name="ai_service_test_failed">模型未通過測試。請檢查服務、Key 和模型。</string>
+    <string name="guide_ai_image_notice">問題、相關攻略片段和上螢幕截圖可能會傳給所設定的 AI 服務。</string>
+    <string name="guide_ai_text_notice">問題、相關攻略片段和本機辨識的畫面文字會傳給所設定的 AI 服務。</string>
+    <string name="guide_ai_no_local_evidence">本機攻略沒有相符的原文。你可以匯入文字攻略，或換個問題。</string>
+    <string name="guide_ask_cloud_setup">在「AI 服務」設定模型後可以使用雲端問答，也可繼續使用本機攻略。</string>
+    <string name="ai_service_vision_ask">首次詢問上螢幕時詢問是否傳送截圖</string>
+    <string name="guide_ai_screen_choice_prompt">要傳送上螢幕截圖，還是只使用辨識出的文字？Heimdall 會記住你對目前服務和模型的選擇。</string>
+    <string name="guide_ai_screen_send">傳送截圖</string>
+    <string name="guide_ai_screen_ocr">只用上螢幕文字</string>
+    <string name="guide_ai_screen_choice_failed">無法儲存上螢幕分享設定，請再試一次。</string>
+    <string name="guide_ai_ocr_answer">依據上螢幕文字辨識</string>
+</resources>

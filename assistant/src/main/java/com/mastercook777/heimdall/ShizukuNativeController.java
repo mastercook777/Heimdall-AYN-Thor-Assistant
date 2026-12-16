@@ -287,7 +287,7 @@ public final class ShizukuNativeController {
     public static String emitGamepadStep(Context context, String path, String value, int holdMs) {
         IBinder bound = getService(context, 1500);
         if (bound == null) {
-            return context.getString(R.string.native_controller_replay_failed);
+            return UiText.string(context, R.string.native_controller_replay_failed);
         }
         return emitGamepadStep(context, bound, path, value, holdMs);
     }
@@ -306,7 +306,7 @@ public final class ShizukuNativeController {
             return reply.readString();
         } catch (RemoteException e) {
             clearService();
-            return context.getString(R.string.native_controller_replay_failed);
+            return UiText.string(context, R.string.native_controller_replay_failed);
         } finally {
             data.recycle();
             reply.recycle();
@@ -316,7 +316,7 @@ public final class ShizukuNativeController {
     public static String replayGamepadStep(Context context, String path, String value, int holdMs) {
         IBinder bound = getService(context, 1500);
         if (bound == null) {
-            return context.getString(R.string.native_controller_replay_failed);
+            return UiText.string(context, R.string.native_controller_replay_failed);
         }
         if (value != null && value.startsWith("seq:")
                 && !GamepadSequencePolicy.inspect(value).containsSystemNavigationKey()) {
@@ -332,7 +332,7 @@ public final class ShizukuNativeController {
             float x, float y) {
         IBinder bound = getService(context, 0);
         if (bound == null) {
-            return context.getString(R.string.native_controller_write_failed);
+            return UiText.string(context, R.string.native_controller_write_failed);
         }
         try {
             Parcel data = Parcel.obtain();
@@ -351,14 +351,14 @@ public final class ShizukuNativeController {
             return result;
         } catch (RemoteException e) {
             clearService();
-            return context.getString(R.string.native_controller_write_failed);
+            return UiText.string(context, R.string.native_controller_write_failed);
         }
     }
 
     public static String captureSequence(Context context, String path, int durationMs) {
         IBinder bound = getService(context, Math.max(1500, durationMs + 500L));
         if (bound == null) {
-            return context.getString(R.string.native_controller_record_failed);
+            return UiText.string(context, R.string.native_controller_record_failed);
         }
         try {
             Parcel data = Parcel.obtain();
@@ -374,7 +374,7 @@ public final class ShizukuNativeController {
             return result;
         } catch (RemoteException e) {
             clearService();
-            return context.getString(R.string.native_controller_record_failed);
+            return UiText.string(context, R.string.native_controller_record_failed);
         }
     }
 
@@ -425,7 +425,7 @@ public final class ShizukuNativeController {
             int keyCode, int keyValue, long waitMs) {
         IBinder bound = getService(context, waitMs);
         if (bound == null) {
-            return context.getString(R.string.virtual_keyboard_unavailable);
+            return UiText.string(context, R.string.virtual_keyboard_unavailable);
         }
         Parcel data = Parcel.obtain();
         Parcel reply = Parcel.obtain();
@@ -437,13 +437,13 @@ public final class ShizukuNativeController {
             }
             if (!bound.transact(transaction, data, reply, 0)) {
                 clearService();
-                return context.getString(R.string.virtual_keyboard_unavailable);
+                return UiText.string(context, R.string.virtual_keyboard_unavailable);
             }
             reply.readException();
             return reply.readString();
         } catch (RemoteException | RuntimeException e) {
             clearService();
-            return context.getString(R.string.virtual_keyboard_unavailable);
+            return UiText.string(context, R.string.virtual_keyboard_unavailable);
         } finally {
             data.recycle();
             reply.recycle();
@@ -454,7 +454,7 @@ public final class ShizukuNativeController {
             int dx, int dy, int wheel, int button, int buttonValue, long waitMs) {
         IBinder bound = getService(context, waitMs);
         if (bound == null) {
-            return context.getString(R.string.virtual_mouse_unavailable);
+            return UiText.string(context, R.string.virtual_mouse_unavailable);
         }
         Parcel data = Parcel.obtain();
         Parcel reply = Parcel.obtain();
@@ -469,13 +469,13 @@ public final class ShizukuNativeController {
             }
             if (!bound.transact(transaction, data, reply, 0)) {
                 clearService();
-                return context.getString(R.string.virtual_mouse_unavailable);
+                return UiText.string(context, R.string.virtual_mouse_unavailable);
             }
             reply.readException();
             return reply.readString();
         } catch (RemoteException | RuntimeException e) {
             clearService();
-            return context.getString(R.string.virtual_mouse_unavailable);
+            return UiText.string(context, R.string.virtual_mouse_unavailable);
         } finally {
             data.recycle();
             reply.recycle();
@@ -510,7 +510,7 @@ public final class ShizukuNativeController {
             int action, int x, int y, int width, int height, int rotation) {
         IBinder bound = getService(context, 0);
         if (bound == null) {
-            return context.getString(R.string.native_touch_connection_failed);
+            return UiText.string(context, R.string.native_touch_connection_failed);
         }
         Parcel data = Parcel.obtain();
         Parcel reply = Parcel.obtain();
@@ -528,7 +528,7 @@ public final class ShizukuNativeController {
             return reply.readString();
         } catch (RemoteException e) {
             clearService();
-            return context.getString(R.string.native_touch_connection_failed);
+            return UiText.string(context, R.string.native_touch_connection_failed);
         } finally {
             data.recycle();
             reply.recycle();
@@ -538,7 +538,7 @@ public final class ShizukuNativeController {
     public static String releaseMappedTouch(Context context) {
         IBinder bound = getService(context, 0);
         if (bound == null) {
-            return context.getString(R.string.native_touch_connection_failed);
+            return UiText.string(context, R.string.native_touch_connection_failed);
         }
         Parcel data = Parcel.obtain();
         Parcel reply = Parcel.obtain();
@@ -550,7 +550,7 @@ public final class ShizukuNativeController {
             return reply.readString();
         } catch (RemoteException e) {
             clearService();
-            return context.getString(R.string.native_touch_connection_failed);
+            return UiText.string(context, R.string.native_touch_connection_failed);
         } finally {
             data.recycle();
             reply.recycle();

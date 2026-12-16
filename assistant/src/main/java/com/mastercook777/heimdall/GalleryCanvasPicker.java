@@ -56,7 +56,7 @@ final class GalleryCanvasPicker extends LinearLayout {
         LinearLayout header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(context);
-        title.setText(R.string.gallery_canvas_picker_title);
+        UiText.setText(title, R.string.gallery_canvas_picker_title);
         title.setTextColor(HeimdallUi.textColor(context));
         title.setTextSize(HeimdallUi.TYPE_EDITOR_TITLE);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -75,13 +75,7 @@ final class GalleryCanvasPicker extends LinearLayout {
         tabRowParams.setMargins(0, dp(2), 0, dp(8));
         addView(tabRow, tabRowParams);
 
-        grid = new GalleryMediaGrid(context, new GalleryMediaGrid.Listener() {
-            @Override public void onOpen(GalleryMediaGrid.Item item) {
-                listener.onSelected(item);
-            }
-            @Override public void onRemove(GalleryMediaGrid.Item item) { }
-            @Override public void onUseForCanvas(GalleryMediaGrid.Item item) { }
-        }, false);
+        grid = new GalleryMediaGrid(context, listener::onSelected);
         addView(grid, new LayoutParams(-1, 0, 1));
 
         int[] labels = {R.string.gallery_maps, R.string.gallery_screenshots,
@@ -115,12 +109,12 @@ final class GalleryCanvasPicker extends LinearLayout {
             HeimdallUi.applySectionButton(getContext(), tabs[i], i == category);
         }
         if (category == MAPS) {
-            grid.showItems(maps, getContext().getString(
+            grid.showItems(maps, UiText.string(getContext(),
                     R.string.gallery_canvas_picker_maps_empty));
         } else if (category == OTHER) {
-            grid.showItems(other, getContext().getString(R.string.gallery_other_empty));
+            grid.showItems(other, UiText.string(getContext(), R.string.gallery_other_empty));
         } else {
-            grid.showMessage(getContext().getString(R.string.gallery_loading));
+            grid.showMessage(UiText.string(getContext(), R.string.gallery_loading));
             Context app = getContext().getApplicationContext();
             new Thread(() -> {
                 List<GalleryScreenshotStore.Entry> entries = null;
@@ -132,7 +126,7 @@ final class GalleryCanvasPicker extends LinearLayout {
                     if (released || generation != loadGeneration
                             || category != SCREENSHOTS) return;
                     if (result == null) {
-                        grid.showMessage(getContext().getString(R.string.gallery_load_failed));
+                        grid.showMessage(UiText.string(getContext(), R.string.gallery_load_failed));
                     } else {
                         List<GalleryMediaGrid.Item> items = new ArrayList<>();
                         SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd HH:mm",
@@ -140,10 +134,10 @@ final class GalleryCanvasPicker extends LinearLayout {
                         for (GalleryScreenshotStore.Entry entry : result) {
                             items.add(new GalleryMediaGrid.Item(entry.uri,
                                     format.format(new Date(entry.createdAt)),
-                                    getContext().getString(R.string.gallery_screenshot_detail),
+                                    UiText.string(getContext(), R.string.gallery_screenshot_detail),
                                     null, false));
                         }
-                        grid.showItems(items, getContext().getString(
+                        grid.showItems(items, UiText.string(getContext(),
                                 R.string.gallery_screenshots_empty));
                     }
                 });

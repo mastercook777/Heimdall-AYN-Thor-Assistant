@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_group_current_profile">Current Profile</string>
+    <string name="settings_group_app">App Settings</string>
+    <string name="settings_group_help">Help &amp; Diagnostics</string>
+    <string name="settings_profile_switch_summary">Auto-switch Profiles with the upper-screen game</string>
+    <string name="settings_profile_binding_group">Game &amp; Auto-switch</string>
+    <string name="settings_profile_manage_binding">Manage Binding</string>
+    <string name="settings_profile_management">Profile Management</string>
+    <string name="settings_profile_add_import">Create or Import a Profile</string>
+    <string name="settings_profile_data">Backup, Restore &amp; Export</string>
+    <string name="settings_profile_edit">Edit Profile</string>
+    <string name="settings_profile_featured_summary">Preview and import ready-to-use game Profiles.</string>
+    <string name="settings_profile_browse">Browse</string>
+    <string name="settings_global_scope">Global</string>
+    <string name="settings_ai_active_models">Models in Use</string>
+    <string name="settings_ai_not_configured">Setup required</string>
+    <string name="settings_ai_translation_details">Translation Settings</string>
+    <string name="settings_ai_guide_details">Ask Heimdall Settings</string>
+    <string name="settings_ai_edit">Edit Configuration</string>
+    <string name="settings_ai_discard_changes">Undo Unsaved Changes</string>
+    <string name="settings_ai_source">Service Source</string>
+    <string name="settings_ai_screen_input">Screen Input</string>
+    <string name="settings_ai_ask_first">Ask First</string>
+    <string name="settings_ai_send_image">Screenshot</string>
+    <string name="settings_ai_use_ocr">Text Only</string>
+    <string name="settings_ai_test_status">%1$s · %2$s</string>
+    <string name="settings_ai_text_tested">Text tested</string>
+    <string name="settings_ai_text_untested">Text not verified</string>
+    <string name="settings_ai_image_tested">Image tested</string>
+    <string name="settings_ai_image_untested">Image not verified</string>
+    <string name="settings_ai_test_text">Test Text</string>
+    <string name="settings_ai_test_image">Test Image</string>
+    <string name="settings_profile_featured_title">Community Picks</string>
+</resources>

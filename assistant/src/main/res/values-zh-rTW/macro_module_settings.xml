@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="macro_settings_module_tab">模組 %1$d</string>
+    <string name="macro_settings_range_single">巨集 %1$d</string>
+    <string name="macro_settings_range_span">巨集 %1$d–%2$d</string>
+    <string name="macro_settings_preview">按鈕預覽</string>
+    <string name="macro_settings_preview_size">%1$d 欄 × %2$d 列</string>
+    <string name="macro_settings_range_title">顯示哪些巨集</string>
+    <string name="macro_settings_arrangement_title">按鈕排列</string>
+    <string name="macro_settings_mapping_title">對應保護</string>
+    <string name="macro_settings_empty_title">目前版面還沒有巨集模組</string>
+    <string name="macro_settings_empty_hint">在版面編輯器加入巨集模組後，就能在這裡調整它顯示的按鈕。</string>
+    <string name="macro_settings_open_layout">開啟版面編輯器</string>
+    <string name="macro_settings_pending">有未儲存的變更</string>
+    <string name="macro_settings_leave_title">巨集設定有未儲存的變更</string>
+    <string name="macro_settings_leave_hint">離開會放棄此次修改，已儲存的模組設定會繼續生效。</string>
+    <string name="macro_settings_discard_and_return">放棄並返回</string>
+    <string name="macro_settings_layout_changed">版面已變更，請重新開啟巨集按鈕設定再儲存。</string>
+    <string name="macro_settings_picker_module">目前模組</string>
+    <string name="macro_settings_picker_all">全部巨集</string>
+</resources>

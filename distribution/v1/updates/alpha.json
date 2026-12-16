@@ -1,0 +1,14 @@
+{
+  "channel": "alpha",
+  "notes": {
+    "en": "Heimdall 0.5.0 Alpha 1",
+    "zh-CN": "Heimdall 0.5.0 Alpha 1",
+    "zh-TW": "Heimdall 0.5.0 Alpha 1"
+  },
+  "packageName": "com.mastercook777.heimdall",
+  "schema": 1,
+  "sha256": "5e3887b1ddf0aeef930d44007c66257992fd3542a522ea3f1b495c7c18ef952d",
+  "size": 24556062,
+  "versionCode": 9,
+  "versionName": "0.5.0-alpha.1"
+}

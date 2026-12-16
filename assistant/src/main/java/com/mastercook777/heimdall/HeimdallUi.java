@@ -1,6 +1,7 @@
 package com.mastercook777.heimdall;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -110,34 +111,66 @@ final class HeimdallUi {
     }
 
     static String globalTheme(Context context) {
-        String stored = context.getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE)
-                .getString(KEY_THEME, ThemeRegistry.LEGACY_DARK);
-        return ThemeRegistry.resolve(stored).id();
+        return globalResolvedTheme(context).id();
     }
 
     static void setTheme(Context context, String theme) {
-        String value = ThemeRegistry.canonicalId(theme);
+        ResolvedTheme resolved = findTheme(context, theme);
+        String value = resolved == null ? THEME_HEIMDALL_BLUE : resolved.id();
         context.getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE)
                 .edit().putString(KEY_THEME, value).apply();
     }
 
     static void setActiveProfileTheme(String theme) {
-        activeProfileThemeId = ThemeRegistry.isKnown(theme)
-                ? ThemeRegistry.canonicalId(theme) : "";
+        activeProfileThemeId = GameProfile.normalizeThemeId(theme);
     }
 
     static void clearActiveProfileTheme() {
         activeProfileThemeId = "";
     }
 
+    static String effectiveThemeId(Context context, String profileTheme) {
+        ResolvedTheme resolved = findTheme(context, profileTheme);
+        return resolved == null ? globalTheme(context) : resolved.id();
+    }
+
     static ResolvedTheme resolvedTheme(Context context) {
-        String profileTheme = activeProfileThemeId;
-        if (profileTheme.length() > 0) {
-            return ThemeRegistry.resolve(profileTheme);
+        if (context instanceof ThemePreviewContext) {
+            ResolvedTheme preview = ((ThemePreviewContext) context).theme;
+            if (preview != null) {
+                return preview;
+            }
         }
+        ResolvedTheme selected = findTheme(context, activeProfileThemeId);
+        return selected == null ? globalResolvedTheme(context) : selected;
+    }
+
+    private static ResolvedTheme globalResolvedTheme(Context context) {
         String stored = context.getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE)
                 .getString(KEY_THEME, ThemeRegistry.LEGACY_DARK);
-        return ThemeRegistry.resolve(stored);
+        ResolvedTheme resolved = findTheme(context, stored);
+        return resolved == null ? ThemeRegistry.resolve(THEME_HEIMDALL_BLUE) : resolved;
+    }
+
+    private static ResolvedTheme findTheme(Context context, String themeId) {
+        if (CustomThemeStore.isLocalId(themeId)) {
+            CustomThemeStore.SavedTheme custom = CustomThemeStore.find(context, themeId);
+            if (custom != null) {
+                return custom.theme;
+            }
+            themeId = CustomThemeStore.deletedBaseId(context, themeId);
+        }
+        return ThemeRegistry.isKnown(themeId) ? ThemeRegistry.resolve(themeId) : null;
+    }
+
+    /** The power glyph uses a system danger color for each material. */
+    static ColorStateList exitActionIconTint(Context context) {
+        boolean light = isFreyaFamily(context);
+        int idle = light ? 0xFFB33F49 : 0xFFD27E82;
+        int pressed = light ? 0xFFC8494E : 0xFFEA7175;
+        return new ColorStateList(
+                new int[][]{{-android.R.attr.state_enabled}, {android.R.attr.state_pressed}, {}},
+                new int[]{withAlpha(idle, 0x66), pressed, idle});
     }
 
     static ThemeDefinition themeDefinition(Context context) {

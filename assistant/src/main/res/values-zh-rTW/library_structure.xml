@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_add">新增</string>
+    <string name="library_more">更多</string>
+    <string name="library_item_actions">%1$s的更多操作</string>
+    <string name="library_last_read">上次閱讀</string>
+    <string name="library_continue_reading">繼續閱讀</string>
+    <string name="library_guide_materials">攻略資料</string>
+    <string name="library_all_guides">所有資料</string>
+    <string name="library_back_to_maps">返回地圖</string>
+    <string name="library_add_interactive_map">新增互動地圖</string>
+</resources>

@@ -33,6 +33,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.display.DisplayManager;
 import android.media.AudioManager;
@@ -65,6 +66,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -185,11 +187,18 @@ public class AssistantActivity extends Activity {
     private static final String STATE_TOUCHPAD_DRAFT = "heimdall.touchpad_draft";
     private static final String STATE_MACRO_MAPPING_PROTECTION_DRAFT =
             "heimdall.macro_mapping_protection_draft";
+    private static final String STATE_MACRO_SETTINGS_DRAFT = "heimdall.macro_settings_draft";
+    private static final String STATE_PORTAL_SETTINGS = "heimdall.portal_settings";
+    private static final String STATE_PORTAL_CONNECTION = "heimdall.portal_connection";
     private static final String STATE_MAGNIFIER_DRAFT = "heimdall.magnifier_draft";
     private static final String STATE_MAGNIFIER_DIRTY_MASK = "heimdall.magnifier_dirty_mask";
     private static final String STATE_TRANSLATION_DRAFT = "heimdall.translation_draft";
     private static final String STATE_THEME_DRAFT = "heimdall.theme_draft";
+    private static final String STATE_APPEARANCE_TAB = "heimdall.appearance_tab";
     private static final String STATE_COMPATIBILITY_DRAFT = "heimdall.compatibility_draft";
+    private static final String STATE_AUTO_SWITCH_DRAFT = "heimdall.auto_switch_draft";
+    private static final String STATE_LIGHTING_DRAFT = "heimdall.lighting_draft";
+    private static final String STATE_LIGHTING_BRIGHTNESS_DRAFT = "heimdall.lighting_brightness_draft";
     private static final String STATE_TOUCHPAD_ADVANCED = "heimdall.touchpad_advanced";
     private static final String STATE_INPUT_DIAGNOSTICS = "heimdall.input_diagnostics";
     private static final String STATE_PROFILE_DETAILS = "heimdall.profile_details";
@@ -200,12 +209,6 @@ public class AssistantActivity extends Activity {
             "heimdall.profile_context_binding_draft";
     private static final String STATE_PROFILE_DEFAULT_DRAFT = "heimdall.profile_default_draft";
     private static final String STATE_DESKTOP_PROFILE_DRAFT = "heimdall.desktop_profile_draft";
-    private static final int MAGNIFIER_DIRTY_REGION = 1;
-    private static final int MAGNIFIER_DIRTY_ZOOM = 1 << 1;
-    private static final int MAGNIFIER_DIRTY_SHAPE = 1 << 2;
-    private static final int MAGNIFIER_DIRTY_MODE = 1 << 3;
-    private static final int MAGNIFIER_DIRTY_FPS = 1 << 4;
-
     private List<GameProfile> profiles;
     private GameProfile selectedProfile;
     private int selectedProfileIndex;
@@ -221,15 +224,19 @@ public class AssistantActivity extends Activity {
             new SystemStatusController(this);
     private TextView statusText;
     private final List<MacroGridBinding> macroGrids = new ArrayList<>();
-    private final List<MacroModuleEditorBinding> settingsMacroModuleEditors = new ArrayList<>();
-    private CheckBox settingsMacroMappingProtectionInput;
-    private Boolean settingsMacroMappingProtectionDraft;
+    private MacroSettingsDraft settingsMacroDraft;
+    private MacroModuleSettingsView macroSettingsView;
     private final List<View> transientAnimatedViews = new ArrayList<>();
     private final List<View> closingAnimatedPanels = new ArrayList<>();
     private final List<PanelOverlay> panelOverlays = new ArrayList<>();
     private final List<DockNavButton> dockNavButtons = new ArrayList<>();
-    private FrameLayout overlayHost;
-    private FrameLayout contentHost;
+    private TextInputViewport overlayHost;
+    private TextInputViewport contentHost;
+    private TextInputViewport activeTextInputViewport;
+    private LinearLayout playRoot;
+    private View playHeader;
+    private boolean compactNativeInput;
+    private GuideAskPanel compactGuideInputPanel;
     private DockNavBar dockNavBar;
     private LinearLayout bottomDock;
     private View currentContentPage;
@@ -261,23 +268,38 @@ public class AssistantActivity extends Activity {
     private String settingsTouchpadMode;
     private TouchpadSettings settingsTouchpadDraft;
     private boolean virtualMouseEntryHintPending;
+    private static final int PROFILE_OVERVIEW = 0;
+    private static final int PROFILE_EDIT = 1;
+    private static final int PROFILE_BINDING = 2;
+    private static final int PROFILE_DATA = 3;
+    private int settingsProfileView = PROFILE_OVERVIEW;
+    private int settingsNavScrollY;
     private EditText settingsProfileNameInput;
     private String settingsProfilePackageDraft;
     private TextView settingsProfileAppStatus;
     private GameContextBinding settingsGameContextBindingDraft;
     private TextView settingsDetectedGameStatus;
     private Button settingsBindPlatformButton;
-    private CheckBox settingsProfileDefaultInput;
-    private CheckBox settingsDesktopProfileInput;
-    private WidgetLayout.Item settingsMagnifierDraft;
-    private String settingsMagnifierItemId;
-    private int settingsMagnifierDirtyMask;
+    private SettingsSwitch settingsProfileDefaultInput;
+    private SettingsSwitch settingsDesktopProfileInput;
+    private PortalSettingsDraft portalSettingsDraft;
+    private PortalSettingsView portalSettingsView;
+    private boolean returnToPortalFromConnection;
     private WidgetLayout.Item translationEditorDraft;
     private TranslationProviderConfig settingsTranslationProviderDraft;
+    private GuideAiSettings settingsGuideAiDraft;
+    private boolean settingsGuideAiSelected = true;
+    private boolean settingsAiEditorVisible;
+    private boolean guideAiTestRunning;
     private Runnable translationEditorRefresh;
     private boolean translationRegionQuickEntry;
     private String settingsThemeDraft;
+    private int settingsAppearanceTab = -1;
+    private AppearanceSettingsView settingsAppearanceView;
     private Boolean settingsPerformanceCompatibilityDraft;
+    private Boolean settingsAutoSwitchDraft;
+    private Boolean settingsJoystickLightingDraft;
+    private Integer settingsJoystickBrightnessDraft;
     private boolean showTouchpadAdvancedSettings;
     private boolean showInputDiagnostics;
     private boolean showProfileDetectionDetails;
@@ -286,6 +308,11 @@ public class AssistantActivity extends Activity {
                 @Override
                 public TouchpadSettings draft() {
                     return ensureSettingsTouchpadDraft();
+                }
+
+                @Override
+                public TouchpadSettings saved() {
+                    return selectedProfile.safeTouchpadSettings();
                 }
 
                 @Override
@@ -360,7 +387,6 @@ public class AssistantActivity extends Activity {
     private InteractiveMapLoadIndicator activeMapLoadIndicator;
     private boolean activeMapWebError;
     private Bitmap activeLocalMapBitmap;
-    private final List<Bitmap> activeLocalMapThumbnails = new ArrayList<>();
     private int activeLocalMapIndex;
     private boolean mapViewerFullscreen;
     private String mapWebCurrentUrl;
@@ -412,6 +438,9 @@ public class AssistantActivity extends Activity {
             () -> uiHandler.post(() -> {
                 updateProfileAwarenessRegistration();
                 refreshConnectionCapabilitySurfaces();
+                if (this.guideConversationPanel != null && ThorDirectController.isReady(this)) {
+                    this.guideConversationPanel.refreshGameTitle();
+                }
             });
     private final InputBridge.Callback inputStatusCallback = new InputBridge.Callback() {
         @Override
@@ -428,12 +457,14 @@ public class AssistantActivity extends Activity {
     private final ManualProfileSelectionGuard manualProfileSelectionGuard =
             new ManualProfileSelectionGuard();
     private final DesktopProfilePolicy desktopProfilePolicy = new DesktopProfilePolicy();
-    private final ForegroundAppTracker.Listener foregroundAppListener = snapshot ->
+    private final ForegroundAppTracker.Listener foregroundAppListener = ignored ->
             uiHandler.post(() -> {
                 refreshQuickMediaSurfaces();
                 if (!isProfileAwarenessRunning()) return;
-                if (gameContextController != null) gameContextController.refresh(snapshot);
-                maybeAutoSwitchProfile(snapshot);
+                ForegroundAppTracker.Snapshot current = ForegroundAppTracker.latest();
+                refreshGameContext(current);
+                maybeAutoSwitchProfile(current);
+                syncGuideForeground(current);
             });
     private boolean profileAwarenessActive;
     private String lastProfileAutoSwitchDiagnostic = "";
@@ -455,7 +486,7 @@ public class AssistantActivity extends Activity {
                     service.refreshForegroundApp();
                 }
                 ForegroundAppTracker.Snapshot foreground = ForegroundAppTracker.latest();
-                if (gameContextController != null) gameContextController.refresh(foreground);
+                refreshGameContext(foreground);
                 maybeAutoSwitchProfile(foreground);
             }
             DebugPerformanceDiagnostics.endTask("App-aware upper-window scan", started);
@@ -550,7 +581,7 @@ public class AssistantActivity extends Activity {
                 return;
             }
             if (activeDraftSteps == null && activeEditingMacro == null) {
-                showAction(getString(R.string.action_capture_editor_closed));
+                showAction(uiString(R.string.action_capture_editor_closed));
                 return;
             }
             String step = intent.getStringExtra(CoordinateCaptureActivity.EXTRA_STEP);
@@ -577,7 +608,7 @@ public class AssistantActivity extends Activity {
                     activeDraftSteps = null;
                     activeEditingMacro = null;
                 }
-                showAction(getString(R.string.action_capture_step_added, step));
+                showAction(uiString(R.string.action_capture_step_added, step));
             }
         }
     };
@@ -588,12 +619,14 @@ public class AssistantActivity extends Activity {
         // decor attachment can make this task a key-focus candidate.
         thorGameFocusProtection.apply(this, true);
         super.onCreate(savedInstanceState);
+        LanguagePacks.syncActiveLocale(this);
         DebugPerformanceDiagnostics.initialize(this);
         screenPowerObserver = new ScreenPowerObserver(this, this::onScreenPowerChanged);
         quickMediaController = new QuickMediaController(this, this::refreshQuickMediaSurfaces);
         gameContextController = new ShizukuGameContextController(this, snapshot -> {
             updateSettingsDetectedGameStatus(snapshot);
             maybeAutoSwitchProfile(ForegroundAppTracker.latest());
+            resetGuideConversationIfGameChanged(snapshot);
         });
         ShizukuNativeController.addPermissionResultListener(
                 shizukuPermissionResultListener);
@@ -645,10 +678,6 @@ public class AssistantActivity extends Activity {
         if (settingsContentScroll != null) {
             settingsContentScrollY = settingsContentScroll.getScrollY();
         }
-        if (settingsMacroMappingProtectionInput != null) {
-            settingsMacroMappingProtectionDraft =
-                    settingsMacroMappingProtectionInput.isChecked();
-        }
         outState.putInt(STATE_ACTIVE_SCREEN, activeScreen);
         outState.putInt(STATE_GALLERY_CATEGORY, activeGalleryCategory);
         outState.putInt(STATE_GALLERY_MAP_MODE, activeMapViewerMode);
@@ -656,19 +685,34 @@ public class AssistantActivity extends Activity {
         outState.putInt(STATE_SETTINGS_SCROLL_Y, settingsContentScrollY);
         putJsonState(outState, STATE_LAYOUT_DRAFT, widgetLayoutDraftForInstanceState());
         putJsonState(outState, STATE_TOUCHPAD_DRAFT, settingsTouchpadDraft);
-        if (settingsMacroMappingProtectionDraft != null) {
-            outState.putBoolean(STATE_MACRO_MAPPING_PROTECTION_DRAFT,
-                    settingsMacroMappingProtectionDraft);
+        if (isShowingMacroSettings(selectedProfile) && settingsMacroDraft != null) {
+            outState.putBundle(STATE_MACRO_SETTINGS_DRAFT, settingsMacroDraft.instanceState());
         }
-        putJsonState(outState, STATE_MAGNIFIER_DRAFT, settingsMagnifierDraft);
-        outState.putInt(STATE_MAGNIFIER_DIRTY_MASK, settingsMagnifierDirtyMask);
+        if (activeScreen == SCREEN_SETTINGS && portalSettingsDraft != null) {
+            try {
+                outState.putBundle(STATE_PORTAL_SETTINGS, portalSettingsDraft.saveState());
+                outState.putBoolean(STATE_PORTAL_CONNECTION, returnToPortalFromConnection);
+            } catch (JSONException ignored) {
+                // The in-memory drafts remain available to the current Activity.
+            }
+        }
         putJsonState(outState, STATE_TRANSLATION_DRAFT, translationEditorDraft);
         if (settingsThemeDraft != null) {
             outState.putString(STATE_THEME_DRAFT, settingsThemeDraft);
+            outState.putInt(STATE_APPEARANCE_TAB, settingsAppearanceTab);
         }
         if (settingsPerformanceCompatibilityDraft != null) {
             outState.putBoolean(STATE_COMPATIBILITY_DRAFT,
                     settingsPerformanceCompatibilityDraft);
+        }
+        if (settingsAutoSwitchDraft != null) {
+            outState.putBoolean(STATE_AUTO_SWITCH_DRAFT, settingsAutoSwitchDraft);
+        }
+        if (settingsJoystickLightingDraft != null) {
+            outState.putBoolean(STATE_LIGHTING_DRAFT, settingsJoystickLightingDraft);
+        }
+        if (settingsJoystickBrightnessDraft != null) {
+            outState.putInt(STATE_LIGHTING_BRIGHTNESS_DRAFT, settingsJoystickBrightnessDraft);
         }
         outState.putBoolean(STATE_TOUCHPAD_ADVANCED, showTouchpadAdvancedSettings);
         outState.putBoolean(STATE_INPUT_DIAGNOSTICS, showInputDiagnostics);
@@ -717,7 +761,6 @@ public class AssistantActivity extends Activity {
                 == MAP_VIEW_INTERACTIVE ? MAP_VIEW_INTERACTIVE : MAP_VIEW_LOCAL;
         activeSettingsSection = state.getInt(STATE_SETTINGS_SECTION, SETTINGS_TOUCHPAD);
         settingsContentScrollY = state.getInt(STATE_SETTINGS_SCROLL_Y, 0);
-        settingsMagnifierDirtyMask = state.getInt(STATE_MAGNIFIER_DIRTY_MASK, 0);
         try {
             String layoutJson = state.getString(STATE_LAYOUT_DRAFT);
             if (layoutJson != null) {
@@ -729,11 +772,20 @@ public class AssistantActivity extends Activity {
                         new JSONObject(touchpadJson), selectedProfile.safeTouchpadSettings());
                 settingsTouchpadMode = settingsTouchpadDraft.mode;
             }
-            String magnifierJson = state.getString(STATE_MAGNIFIER_DRAFT);
-            if (magnifierJson != null) {
-                settingsMagnifierDraft = WidgetLayout.Item.fromJson(
-                        new JSONObject(magnifierJson));
-                settingsMagnifierItemId = settingsMagnifierDraft.itemId;
+            if (activeScreen == SCREEN_SETTINGS) {
+                portalSettingsDraft = PortalSettingsDraft.restore(selectedProfile,
+                        state.getBundle(STATE_PORTAL_SETTINGS));
+                returnToPortalFromConnection = portalSettingsDraft != null
+                        && activeSettingsSection == SETTINGS_INPUT
+                        && state.getBoolean(STATE_PORTAL_CONNECTION);
+                String magnifierJson = state.getString(STATE_MAGNIFIER_DRAFT);
+                if (activeSettingsSection == SETTINGS_MAGNIFIER
+                        && portalSettingsDraft == null && magnifierJson != null) {
+                    PortalSettingsDraft draft = ensurePortalSettingsDraft();
+                    WidgetLayout.Item item = WidgetLayout.Item.fromJson(new JSONObject(magnifierJson));
+                    draft.restoreEdit(item, state.getInt(STATE_MAGNIFIER_DIRTY_MASK));
+                    draft.select(draft.find(item.itemId));
+                }
             }
             String translationJson = state.getString(STATE_TRANSLATION_DRAFT);
             if (translationJson != null) {
@@ -749,13 +801,27 @@ public class AssistantActivity extends Activity {
             // A malformed transient bundle must never overwrite persisted Profile data.
         }
         settingsThemeDraft = state.getString(STATE_THEME_DRAFT);
-        if (state.containsKey(STATE_MACRO_MAPPING_PROTECTION_DRAFT)) {
-            settingsMacroMappingProtectionDraft = state.getBoolean(
-                    STATE_MACRO_MAPPING_PROTECTION_DRAFT);
+        settingsAppearanceTab = state.getInt(STATE_APPEARANCE_TAB, -1);
+        if (settingsAppearanceTab > AppearanceSettingsView.LANGUAGE) settingsAppearanceTab = -1;
+        settingsMacroDraft = MacroSettingsDraft.restore(selectedProfile,
+                state.getBundle(STATE_MACRO_SETTINGS_DRAFT));
+        if (settingsMacroDraft == null && isShowingMacroSettings(selectedProfile)
+                && state.containsKey(STATE_MACRO_MAPPING_PROTECTION_DRAFT)) {
+            settingsMacroDraft = new MacroSettingsDraft(selectedProfile);
+            settingsMacroDraft.protectMapping = state.getBoolean(STATE_MACRO_MAPPING_PROTECTION_DRAFT);
         }
         if (state.containsKey(STATE_COMPATIBILITY_DRAFT)) {
             settingsPerformanceCompatibilityDraft =
                     state.getBoolean(STATE_COMPATIBILITY_DRAFT);
+        }
+        if (state.containsKey(STATE_AUTO_SWITCH_DRAFT)) {
+            settingsAutoSwitchDraft = state.getBoolean(STATE_AUTO_SWITCH_DRAFT);
+        }
+        if (state.containsKey(STATE_LIGHTING_DRAFT)) {
+            settingsJoystickLightingDraft = state.getBoolean(STATE_LIGHTING_DRAFT);
+        }
+        if (state.containsKey(STATE_LIGHTING_BRIGHTNESS_DRAFT)) {
+            settingsJoystickBrightnessDraft = state.getInt(STATE_LIGHTING_BRIGHTNESS_DRAFT);
         }
         showTouchpadAdvancedSettings = state.getBoolean(STATE_TOUCHPAD_ADVANCED, false);
         showInputDiagnostics = state.getBoolean(STATE_INPUT_DIAGNOSTICS, false);
@@ -850,7 +916,6 @@ public class AssistantActivity extends Activity {
         stopMagnifierProjection();
         releaseMapWebView();
         releaseLocalMapBitmap();
-        releaseLocalMapThumbnails();
         uiHandler.removeCallbacks(hideFullscreenMapControls);
         uiHandler.removeCallbacks(hideFullscreenGuideControls);
         systemStatusController.stop();
@@ -882,10 +947,6 @@ public class AssistantActivity extends Activity {
             return;
         }
         ThorAccessibilityService.setDiagnosticScanningSuspended(false);
-        ThorAccessibilityService accessibilityService = ThorAccessibilityService.getInstance();
-        if (accessibilityService != null) {
-            accessibilityService.refreshForegroundApp();
-        }
         updateProfileAwarenessRegistration();
     }
 
@@ -918,6 +979,14 @@ public class AssistantActivity extends Activity {
         }
         if (touchPadView != null) {
             touchPadView.requestAdvancedInputPreparation();
+        }
+        if (profileAwarenessActive && ForegroundAppTracker.latest() == null) {
+            uiHandler.post(() -> {
+                if (!activityResumed || !isProfileAwarenessRunning()
+                        || ForegroundAppTracker.latest() != null) return;
+                ThorAccessibilityService service = ThorAccessibilityService.getInstance();
+                if (service != null) service.refreshForegroundApp();
+            });
         }
         uiHandler.post(this::refreshConnectionCapabilitySurfaces);
     }
@@ -1050,6 +1119,7 @@ public class AssistantActivity extends Activity {
         };
         imeVisibilityListener = () -> {
             boolean visible = isImeVisible(decor);
+            updateTextInputViewport(decor, visible);
             if (imeVisibleForPerformanceCompatibility != visible) {
                 boolean wasVisible = imeVisibleForPerformanceCompatibility;
                 imeVisibleForPerformanceCompatibility = visible;
@@ -1078,6 +1148,80 @@ public class AssistantActivity extends Activity {
         int hiddenHeight = rootHeight <= 0 ? 0 : rootHeight - visibleFrame.bottom;
         boolean visibleFromFrame = rootHeight > 0 && hiddenHeight > rootHeight * 0.18f;
         return visibleFromInsets || visibleFromFrame;
+    }
+
+    private void updateTextInputViewport(View decor, boolean imeVisible) {
+        EditText input = thorTextInputFocusLease.activeEditor();
+        TextInputViewport target = null;
+        GuideAskPanel guidePanel = null;
+        if (imeVisible && input != null) {
+            ViewParent ancestor = input.getParent();
+            while (ancestor != null) {
+                if (ancestor instanceof GuideAskPanel) guidePanel = (GuideAskPanel) ancestor;
+                if (ancestor instanceof TextInputViewport) {
+                    target = (TextInputViewport) ancestor;
+                    break;
+                }
+                ancestor = ancestor.getParent();
+            }
+        }
+        int keyboardTop = target == null ? Integer.MAX_VALUE : keyboardTopOnScreen(decor);
+        boolean compact = false;
+        boolean compactGuide = false;
+        if (target != null && target == contentHost && overlayHost != null) {
+            int[] hostLocation = new int[2];
+            overlayHost.getLocationOnScreen(hostLocation);
+            int available = keyboardTop - hostLocation[1];
+            compact = available < dp(220);
+            compactGuide = available < dp(160);
+            if (compact) target = overlayHost;
+        }
+        setCompactNativeInput(compact);
+        GuideAskPanel nextCompactGuide = compactGuide ? guidePanel : null;
+        if (compactGuideInputPanel != nextCompactGuide && compactGuideInputPanel != null) {
+            compactGuideInputPanel.setCompactInput(null);
+        }
+        compactGuideInputPanel = nextCompactGuide;
+        if (compactGuideInputPanel != null) compactGuideInputPanel.setCompactInput(input);
+        if (activeTextInputViewport != target && activeTextInputViewport != null) {
+            activeTextInputViewport.updateKeyboardOverlap(0, null);
+        }
+        activeTextInputViewport = target;
+        if (target == null || target.getHeight() == 0) {
+            return;
+        }
+        int[] location = new int[2];
+        target.getLocationOnScreen(location);
+        int overlap = target.getHeight() + location[1] - keyboardTop;
+        target.updateKeyboardOverlap(Math.max(0, Math.min(overlap, target.getHeight())), input);
+    }
+
+    private int keyboardTopOnScreen(View decor) {
+        Rect visibleFrame = new Rect();
+        decor.getWindowVisibleDisplayFrame(visibleFrame);
+        int keyboardTop = visibleFrame.isEmpty() ? Integer.MAX_VALUE : visibleFrame.bottom;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsets insets = decor.getRootWindowInsets();
+            int keyboardHeight = insets == null ? 0 : insets.getInsets(WindowInsets.Type.ime()).bottom;
+            if (keyboardHeight > 0) {
+                int windowBottom = getWindowManager().getCurrentWindowMetrics().getBounds().bottom;
+                keyboardTop = Math.min(keyboardTop, windowBottom - keyboardHeight);
+            }
+        }
+        return keyboardTop;
+    }
+
+    private void setCompactNativeInput(boolean compact) {
+        if (compactNativeInput == compact || playRoot == null || contentHost == null
+                || playHeader == null || bottomDock == null) return;
+        compactNativeInput = compact;
+        playHeader.setVisibility(compact ? View.GONE : View.VISIBLE);
+        bottomDock.setVisibility(compact ? View.GONE : View.VISIBLE);
+        int vertical = compact ? 0 : dp(6);
+        playRoot.setPadding(dp(6), vertical, dp(6), vertical);
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) contentHost.getLayoutParams();
+        params.bottomMargin = vertical;
+        contentHost.setLayoutParams(params);
     }
 
     private void removeTextInputCompatibilityObservers() {
@@ -1125,6 +1269,7 @@ public class AssistantActivity extends Activity {
         if (input == null) {
             return;
         }
+        styleTextCursor(input);
         input.setOnTouchListener((view, event) -> {
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 requestTextInputFocus((EditText) view);
@@ -1137,6 +1282,7 @@ public class AssistantActivity extends Activity {
         if (input == null) {
             return;
         }
+        styleTextCursor(input);
         final int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         input.setOnTouchListener(new View.OnTouchListener() {
             private float downX;
@@ -1184,6 +1330,16 @@ public class AssistantActivity extends Activity {
         });
     }
 
+    private void styleTextCursor(EditText input) {
+        input.setShowSoftInputOnFocus(false);
+        input.setCursorVisible(true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && input.getTextCursorDrawable() != null) {
+            Drawable cursor = input.getTextCursorDrawable().mutate();
+            cursor.setTint(HeimdallUi.textColor(input.getContext()));
+            input.setTextCursorDrawable(cursor);
+        }
+    }
+
     private void requestTextInputFocus(View input) {
         thorTextInputFocusLease.acquire(this, thorGameFocusProtection, input);
         recordFocusBoundary("text-lease-acquire");
@@ -1198,6 +1354,7 @@ public class AssistantActivity extends Activity {
                 this,
                 thorGameFocusProtection,
                 () -> {
+                    updateTextInputViewport(getWindow().getDecorView(), false);
                     textInputFocused = false;
                     updatePerformanceCompatibilityTextInputPause();
                     recordFocusBoundary("text-lease-released");
@@ -1272,20 +1429,32 @@ public class AssistantActivity extends Activity {
             service.refreshForegroundApp();
         }
         ForegroundAppTracker.Snapshot foreground = ForegroundAppTracker.latest();
-        if (gameContextController != null
-                && gameContextRouteAvailable()) {
-            gameContextController.refresh(foreground);
-        }
+        if (gameContextRouteAvailable()) refreshGameContext(foreground);
         maybeAutoSwitchProfile(foreground);
         DebugPerformanceDiagnostics.registerRepeatingTask(
                 "App-aware upper-window scan", 1200L);
         uiHandler.postDelayed(profileAwarenessTicker, 1200L);
     }
 
+    private void refreshGameContext(ForegroundAppTracker.Snapshot foreground) {
+        boolean observingGuide = activeScreen == SCREEN_GUIDE
+                && !guideLibraryVisible && viewingGuideInline == null && editingGuideTypeInline == null;
+        if (gameContextController != null && !(observingGuide
+                && (foreground == null || foreground.displayId != Display.DEFAULT_DISPLAY))) {
+            gameContextController.refresh(foreground);
+        }
+    }
+
     private boolean gameContextRouteAvailable() {
-        return ThorDirectController.isReady(this)
-                || (InputBridge.advancedControlsEnabled(this)
-                        && ShizukuNativeController.isPermissionGranted());
+        if (ThorDirectController.isThorDevice()) return ThorDirectController.isReady(this);
+        return InputBridge.advancedControlsEnabled(this)
+                && ShizukuNativeController.isPermissionGranted();
+    }
+
+    private int gameContextConnectionRequiredMessage() {
+        return ThorDirectController.isThorDevice()
+                ? R.string.profile_game_detection_requires_thor_direct
+                : R.string.profile_game_detection_requires_shizuku;
     }
 
     private static boolean isDeterministicLowerFocusActivityResult(int requestCode) {
@@ -1321,7 +1490,7 @@ public class AssistantActivity extends Activity {
                 startApprovedMagnifierProjection(resultCode, data, pendingMagnifierProjectionItem);
             } else {
                 clearPendingMagnifierRegionAfterProjection();
-                showAction(getString(R.string.action_magnifier_permission_cancelled));
+                showAction(uiString(R.string.action_magnifier_permission_cancelled));
             }
             pendingMagnifierProjectionItem = null;
             return;
@@ -1331,7 +1500,7 @@ public class AssistantActivity extends Activity {
                 startApprovedScreenRecording(resultCode, data);
             } else {
                 pendingRecordingProfileName = null;
-                showAction(getString(R.string.action_recording_permission_cancelled));
+                showAction(uiString(R.string.action_recording_permission_cancelled));
                 updateQuickRecordButtons();
             }
             return;
@@ -1367,7 +1536,7 @@ public class AssistantActivity extends Activity {
                 profiles.get(pendingProfileIconIndex).iconUri = uri.toString();
                 ProfileStore.saveProfiles(this, profiles);
                 rebuildContent();
-                showAction(getString(R.string.action_profile_icon_updated));
+                showAction(uiString(R.string.action_profile_icon_updated));
             }
             pendingProfileIconIndex = -1;
             return;
@@ -1381,9 +1550,9 @@ public class AssistantActivity extends Activity {
                     pendingMacroIconKey[0] = imported.key;
                     updateMacroIconPreview(pendingMacroIconPreview, pendingMacroIconMacro,
                             pendingMacroIconKey[0]);
-                showAction(getString(R.string.action_macro_icon_imported));
+                showAction(uiString(R.string.action_macro_icon_imported));
                 } catch (Exception ignored) {
-                showErrorAction(getString(R.string.error_macro_icon_import));
+                showErrorAction(uiString(R.string.error_macro_icon_import));
                 }
             }
             pendingMacroIconKey = null;
@@ -1441,20 +1610,20 @@ public class AssistantActivity extends Activity {
                 }
                 if (pendingGuideFileSummary != null) {
                     pendingGuideFileSummary.setText(nonEmpty(displayName,
-                            getString(R.string.guide_default_file)));
+                            uiString(R.string.guide_default_file)));
                 }
                 if (pendingGuideFileTitleInput != null
                         && pendingGuideFileTitleState != null
                         && !pendingGuideFileTitleState.userEdited) {
                     String automaticTitle = nonEmpty(stripFileExtension(displayName),
-                            getString(R.string.guide_default_file));
+                            uiString(R.string.guide_default_file));
                     pendingGuideFileTitleState.applyingAutomaticTitle = true;
                     pendingGuideFileTitleInput.setText(automaticTitle);
                     pendingGuideFileTitleInput.setSelection(
                             pendingGuideFileTitleInput.getText().length());
                     pendingGuideFileTitleState.applyingAutomaticTitle = false;
                 }
-                showAction(getString(R.string.action_guide_file_selected));
+                showAction(uiString(R.string.action_guide_file_selected));
             }
             clearPendingGuideFileSelection();
             return;
@@ -1480,12 +1649,12 @@ public class AssistantActivity extends Activity {
                             String imported = result.document.text;
                             targetInput.setText(imported);
                             targetInput.setSelection(imported.length());
-                            showAction(getString(R.string.action_note_file_imported));
+                            showAction(uiString(R.string.action_note_file_imported));
                         } else {
                             int message = result.failure == GuideTextLoader.Failure.TOO_LARGE
                                     ? R.string.guide_text_too_large
                                     : R.string.error_note_file_read;
-                            showErrorAction(getString(message));
+                            showErrorAction(uiString(message));
                         }
                     });
                 }
@@ -1502,12 +1671,12 @@ public class AssistantActivity extends Activity {
             String title = documentDisplayName(uri);
             selectedProfile.safeMaps().add(new MapEntry(
                     nonEmpty(stripFileExtension(title),
-                            getString(R.string.map_untitled)), uri.toString()));
+                            uiString(R.string.map_untitled)), uri.toString()));
             activeLocalMapIndex = selectedProfile.safeMaps().size() - 1;
             selectedProfile.syncLegacyMapFields();
             activeMapViewerMode = MAP_VIEW_LOCAL;
             ProfileStore.saveProfiles(this, profiles);
-                showAction(getString(R.string.action_map_added));
+                showAction(uiString(R.string.action_map_added));
             if (activeScreen == SCREEN_MAP) {
                 rebuildContent();
             }
@@ -1528,7 +1697,7 @@ public class AssistantActivity extends Activity {
             }
         } else {
             pendingRecordingProfileName = null;
-            showErrorAction(getString(R.string.permission_record_audio_required));
+            showErrorAction(uiString(R.string.permission_record_audio_required));
             requestDeterministicUpperDisplayHandoff("record-audio-permission-finished");
         }
     }
@@ -1582,12 +1751,17 @@ public class AssistantActivity extends Activity {
             closeMapFullscreen();
             return;
         }
-        if (activeScreen == SCREEN_MAP && activeMapViewerMode == MAP_VIEW_INTERACTIVE
+        if (activeScreen == SCREEN_MAP && activeGalleryCategory == GALLERY_MAPS
+                && activeMapViewerMode == MAP_VIEW_INTERACTIVE
                 && activeMapWebView != null && activeMapWebView.canGoBack()) {
             activeMapWebView.goBack();
             return;
         }
-        if (activeScreen == SCREEN_SETTINGS) {
+        if (activeScreen == SCREEN_MAP && activeGalleryCategory == GALLERY_MAPS
+                && activeMapViewerMode == MAP_VIEW_INTERACTIVE) {
+            openGalleryMapLibrary();
+            return;
+        }        if (activeScreen == SCREEN_SETTINGS) {
             closeSettingsPanel();
             return;
         }
@@ -1600,6 +1774,10 @@ public class AssistantActivity extends Activity {
             editingGuideInline = null;
             editingGuideTypeInline = null;
             showGuidePanel();
+            return;
+        }
+        if (activeScreen == SCREEN_GUIDE && guideLibraryVisible) {
+            showGuideLibrary(false);
             return;
         }
         if (activeScreen != SCREEN_MAIN) {
@@ -1648,7 +1826,7 @@ public class AssistantActivity extends Activity {
         }
         if (reportError && !virtualMouseErrorShown) {
             virtualMouseErrorShown = true;
-            showErrorAction(getString(R.string.virtual_mouse_unavailable));
+            showErrorAction(uiString(R.string.virtual_mouse_unavailable));
         }
     }
 
@@ -1701,7 +1879,7 @@ public class AssistantActivity extends Activity {
                     }
                     if (!keyboardInputErrorShown) {
                         keyboardInputErrorShown = true;
-                        showErrorAction(getString(R.string.virtual_keyboard_unavailable));
+                        showErrorAction(uiString(R.string.virtual_keyboard_unavailable));
                     }
                 }
             });
@@ -1913,14 +2091,14 @@ public class AssistantActivity extends Activity {
         }
         if (granted) {
             if (!InputBridge.enableAdvancedControls(this)) {
-                showErrorAction(getString(R.string.connection_advanced_enable_failed));
+                showErrorAction(uiString(R.string.connection_advanced_enable_failed));
                 refreshConnectionCapabilitySurfaces();
                 return;
             }
             ShizukuNativeController.requestServiceBinding(this);
-            showAction(getString(R.string.connection_shizuku_authorized));
+            showAction(uiString(R.string.connection_shizuku_authorized));
         } else {
-            showErrorAction(getString(R.string.connection_shizuku_denied));
+            showErrorAction(uiString(R.string.connection_shizuku_denied));
         }
         updateProfileAwarenessRegistration();
         refreshConnectionCapabilitySurfaces();
@@ -1933,12 +2111,11 @@ public class AssistantActivity extends Activity {
         updateBridgeStatus();
         for (QuickLinkedBrightnessController row : quickBrightnessRows) row.refresh();
         refreshFirstSetupSurfaces();
-        if (activeScreen == SCREEN_SETTINGS
-                && (activeSettingsSection == SETTINGS_INPUT
-                        || activeSettingsSection == SETTINGS_MAGNIFIER)
+        if (activeScreen == SCREEN_SETTINGS && activeSettingsSection == SETTINGS_INPUT
                 && settingsContentContainer != null) {
             refreshSettingsContent();
         }
+        refreshPortalSettings();
     }
 
     private void openAdvancedControlsFromFirstSetup() {
@@ -1951,6 +2128,7 @@ public class AssistantActivity extends Activity {
         FirstSetupState.markResolved(this);
         dismissFirstSetup(false);
         activeSettingsSection = SETTINGS_INPUT;
+        showInputDiagnostics = false;
         settingsContentScrollY = 0;
         activeScreen = SCREEN_SETTINGS;
         rebuildContent();
@@ -2013,8 +2191,8 @@ public class AssistantActivity extends Activity {
 
                     @Override
                     public void onMenuRequested() {
-                        showInformationPanel(getString(R.string.full_keyboard_menu_title),
-                                getString(R.string.full_keyboard_menu_message));
+                        showInformationPanel(uiString(R.string.full_keyboard_menu_title),
+                                uiString(R.string.full_keyboard_menu_message));
                     }
 
                     @Override
@@ -2114,9 +2292,18 @@ public class AssistantActivity extends Activity {
     }
 
     private View createLayout() {
-        FrameLayout host = new FrameLayout(this);
+        TextInputViewport host = new TextInputViewport(this);
+        host.setOnApplyWindowInsetsListener((view, insets) -> {
+            if (thorTextInputFocusLease.activeEditor() != null || activeTextInputViewport != null) {
+                view.requestLayout();
+            }
+            return view.onApplyWindowInsets(insets);
+        });
         overlayHost = host;
         contentHost = null;
+        playRoot = null;
+        playHeader = null;
+        compactNativeInput = false;
         currentContentPage = null;
         dockNavBar = null;
         bottomDock = null;
@@ -2132,12 +2319,14 @@ public class AssistantActivity extends Activity {
             return host;
         }
         LinearLayout root = new TrackedLinearLayout("Root background");
+        playRoot = root;
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(HeimdallUi.background(this));
         root.setPadding(dp(6), dp(6), dp(6), dp(6));
         applySystemGestureExclusion(root);
 
         LinearLayout header = new TrackedLinearLayout("Header");
+        playHeader = header;
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setOrientation(LinearLayout.HORIZONTAL);
         HeimdallUi.applyHeaderPanel(this, header);
@@ -2203,7 +2392,7 @@ public class AssistantActivity extends Activity {
         systemStatusController.bind(systemTimeText, systemNetworkIcon,
                 systemBatteryIcon, systemBatteryText);
 
-        contentHost = new FrameLayout(this);
+        contentHost = new TextInputViewport(this);
         currentContentPage = createContentPage(activeScreen);
         LinearLayout.LayoutParams contentParams = new LinearLayout.LayoutParams(-1, 0, 1);
         contentParams.setMargins(0, 0, 0, dp(6));
@@ -2225,21 +2414,21 @@ public class AssistantActivity extends Activity {
             bottomBar.setOrientation(LinearLayout.HORIZONTAL);
             dockNavBar.addView(bottomBar, new FrameLayout.LayoutParams(-1, -1));
 
-            addDockItem(bottomBar, navIconButton(getString(R.string.nav_home),
+            addDockItem(bottomBar, navIconButton(uiString(R.string.nav_home),
                     R.drawable.ic_overview, SCREEN_MAIN,
                     () -> switchPlayScreen(SCREEN_MAIN)));
-            addDockItem(bottomBar, navIconButton(getString(R.string.nav_map),
+            addDockItem(bottomBar, navIconButton(uiString(R.string.nav_map),
                     R.drawable.ic_map, SCREEN_MAP, this::showMapPanel));
-            addDockItem(bottomBar, navIconButton(getString(R.string.nav_guide),
+            addDockItem(bottomBar, navIconButton(uiString(R.string.nav_guide),
                     R.drawable.ic_guide, SCREEN_GUIDE, this::showGuidePanel));
 
             FrameLayout settingsSlot = new FrameLayout(this);
             bottomDock.addView(settingsSlot, new LinearLayout.LayoutParams(0, -1, 1));
             Button settingsButton = navIconButton("", R.drawable.ic_settings, SCREEN_SETTINGS,
                     this::showSettingsPanel);
-            settingsButton.setContentDescription(getString(R.string.nav_settings));
+            settingsButton.setContentDescription(uiString(R.string.nav_settings));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                settingsButton.setTooltipText(getString(R.string.nav_settings));
+                settingsButton.setTooltipText(uiString(R.string.nav_settings));
             }
             settingsSlot.addView(settingsButton, new FrameLayout.LayoutParams(-1, -1));
 
@@ -2328,9 +2517,9 @@ public class AssistantActivity extends Activity {
         interactionShield.setBackgroundColor(
                 HeimdallUi.componentColors(this).gridDraftShield);
         interactionShield.setContentDescription(
-                getString(R.string.grid_draft_preview_accessibility));
+                uiString(R.string.grid_draft_preview_accessibility));
         interactionShield.setOnClickListener(v ->
-                showAction(getString(R.string.grid_draft_controls_paused)));
+                showAction(uiString(R.string.grid_draft_controls_paused)));
         preview.addView(interactionShield, new FrameLayout.LayoutParams(-1, -1));
         return preview;
     }
@@ -2345,11 +2534,11 @@ public class AssistantActivity extends Activity {
         status.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         status.setPadding(dp(6), 0, dp(8), 0);
         int warningColor = HeimdallUi.componentColors(this).gridDraftWarning;
-        TextView title = text(getString(R.string.grid_draft_title),
+        TextView title = text(uiString(R.string.grid_draft_title),
                 HeimdallUi.TYPE_LABEL, warningColor, true);
         title.setSingleLine(true);
         status.addView(title, new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView subtitle = text(getString(R.string.grid_draft_subtitle),
+        TextView subtitle = text(uiString(R.string.grid_draft_subtitle),
                 HeimdallUi.TYPE_META, MUTED, false);
         subtitle.setSingleLine(true);
         subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -2366,7 +2555,7 @@ public class AssistantActivity extends Activity {
 
     private void addWidgetLayoutDraftAction(LinearLayout dock, int labelRes, int iconRes,
             boolean primary, boolean destructive, Runnable action) {
-        Button button = actionButton(getString(labelRes), action);
+        Button button = actionButton(uiString(labelRes), action);
         button.setTextSize(HeimdallUi.TYPE_BUTTON_COMPACT);
         button.setGravity(Gravity.CENTER);
         if (primary) {
@@ -2386,30 +2575,36 @@ public class AssistantActivity extends Activity {
     private void discardWidgetLayoutDraft() {
         draftWidgetLayout = null;
         rebuildContent();
-        showAction(getString(R.string.grid_draft_discarded));
+        showAction(uiString(R.string.grid_draft_discarded));
     }
 
     private void saveWidgetLayoutDraft() {
-        if (draftWidgetLayout == null) {
-            return;
+        if (commitWidgetLayoutDraft(this::showErrorAction)) {
+            rebuildContent();
+            showAction(uiString(R.string.grid_layout_saved));
         }
+    }
+
+    private boolean commitWidgetLayoutDraft(java.util.function.Consumer<String> showError) {
+        if (!hasUnsavedWidgetLayout()) return false;
         draftWidgetLayout.sanitize();
         for (WidgetLayout.Item item : draftWidgetLayout.items) {
             if (!WidgetLayout.TYPE_QUICK_ACTIONS.equals(item.type)
                     || !item.safeQuickActions().mediaControls
                     || quickActionsFitGridItem(item)) continue;
             int[] minimum = quickActionsSuggestedGrid(item, item.safeQuickActions());
-            showErrorAction(minimum == null
-                    ? getString(R.string.quick_actions_resize_required)
-                    : getString(R.string.quick_actions_resize_to, minimum[0], minimum[1]));
-            return;
+            showError.accept(minimum == null
+                    ? uiString(R.string.quick_actions_resize_required)
+                    : uiString(R.string.quick_actions_resize_to, minimum[0], minimum[1]));
+            return false;
         }
         selectedProfile.widgetLayout = draftWidgetLayout.copy();
+        selectedProfile.setMacroCount(Math.max(selectedProfile.macroCount,
+                requiredMacroCountFromWidgets()));
         draftWidgetLayout = null;
         ProfileStore.saveProfiles(this, profiles);
         parkKeyboardInputSessionIfUnused();
-        rebuildContent();
-        showAction(getString(R.string.grid_layout_saved));
+        return true;
     }
 
     private WidgetLayout currentWidgetLayout() {
@@ -2501,7 +2696,7 @@ public class AssistantActivity extends Activity {
 
                         @Override
                         public void onDraftInteractionBlocked() {
-                            showErrorAction(getString(R.string.canvas_save_layout_first));
+                            showErrorAction(uiString(R.string.canvas_save_layout_first));
                         }
                     });
             view.setPlaybackAllowed(activityResumed && isVisibleRuntimeAllowed() && activeScreen == SCREEN_MAIN
@@ -2533,7 +2728,7 @@ public class AssistantActivity extends Activity {
                                 return;
                             }
                             stopMagnifierProjection();
-                            showAction(getString(R.string.action_magnifier_stopped));
+                            showAction(uiString(R.string.action_magnifier_stopped));
                         }
 
                         @Override
@@ -2573,7 +2768,7 @@ public class AssistantActivity extends Activity {
 
                         @Override
                         public void onInteractiveUnavailable() {
-                            showErrorAction(getString(
+                            showErrorAction(uiString(
                                     R.string.portal_interactive_unavailable));
                         }
                     });
@@ -2693,7 +2888,7 @@ public class AssistantActivity extends Activity {
 
                     @Override
                     public void onInteractionBlocked() {
-                        showErrorAction(getString(R.string.keyboard_pad_save_layout_first));
+                        showErrorAction(uiString(R.string.keyboard_pad_save_layout_first));
                     }
                 });
     }
@@ -2751,7 +2946,7 @@ public class AssistantActivity extends Activity {
             HeimdallActionCatalog.Entry entry =
                     HeimdallActionCatalog.findQuickAction(normalized);
             int icon = entry.iconRes;
-            String description = getString(entry.labelRes);
+            String description = uiString(entry.labelRes);
             int visualState = QuickActionButtonView.STATE_IDLE;
             if (HeimdallActionCatalog.ACTION_SCREEN_RECORDING.equals(normalized)) {
                 boolean projectionBusy = ScreenRecordingService.isRecording()
@@ -2824,7 +3019,7 @@ public class AssistantActivity extends Activity {
                 volume.setProgress(audio.getStreamVolume(AudioManager.STREAM_MUSIC));
                 updateQuickVolumeIcon(volumeIcon, audio, volume.getProgress());
             });
-            volume.setContentDescription(getString(R.string.quick_action_adjust_media_volume));
+            volume.setContentDescription(uiString(R.string.quick_action_adjust_media_volume));
             volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
                 public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
@@ -2855,7 +3050,7 @@ public class AssistantActivity extends Activity {
                 && !config.linkedBrightness) {
             QuickActionButtonView empty = new QuickActionButtonView(this);
             empty.setActionIcon(R.drawable.ic_add);
-            empty.setContentDescription(getString(R.string.quick_actions_empty));
+            empty.setContentDescription(uiString(R.string.quick_actions_empty));
             empty.setVisualState(QuickActionButtonView.STATE_IDLE);
             empty.setOnClickListener(view -> showQuickActionsEditor(item));
             empty.setDelayedEditAction(() -> showQuickActionsEditor(item));
@@ -2896,7 +3091,7 @@ public class AssistantActivity extends Activity {
     private void updateQuickVolumeIcon(ImageButton icon, AudioManager audio, int level) {
         boolean muted = audio != null && audio.isStreamMute(AudioManager.STREAM_MUSIC);
         icon.setImageResource(muted ? R.drawable.ic_volume_off : R.drawable.ic_volume_up);
-        icon.setContentDescription(getString(muted
+        icon.setContentDescription(uiString(muted
                 ? R.string.quick_action_unmute_media : R.string.quick_action_mute_media));
         icon.setAlpha(muted ? 0.8f : 0.55f + 0.45f * level
                 / (float) Math.max(1, audio == null ? 15
@@ -2914,15 +3109,15 @@ public class AssistantActivity extends Activity {
         icon.setColorFilter(HeimdallUi.componentColors(this).quickVolumeIcon);
         icon.setBackgroundColor(Color.TRANSPARENT);
         icon.setScaleType(ImageView.ScaleType.CENTER);
-        icon.setContentDescription(getString(R.string.quick_actions_linked_brightness));
+        icon.setContentDescription(uiString(R.string.quick_actions_linked_brightness));
         row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
         QuickVolumeSeekBar slider = new QuickVolumeSeekBar(this);
-        slider.setContentDescription(getString(R.string.quick_actions_linked_brightness));
+        slider.setContentDescription(uiString(R.string.quick_actions_linked_brightness));
         LinearLayout.LayoutParams sliderParams = new LinearLayout.LayoutParams(0, dp(38), 1);
         sliderParams.setMargins(dp(1), 0, 0, 0);
         row.addView(slider, sliderParams);
         QuickLinkedBrightnessController controller = new QuickLinkedBrightnessController(
-                this, slider, icon, () -> showErrorAction(getString(
+                this, slider, icon, () -> showErrorAction(uiString(
                         !ThorDirectController.isReady(this)
                                 ? R.string.quick_actions_brightness_unavailable
                                 : Settings.System.getInt(getContentResolver(),
@@ -2945,7 +3140,7 @@ public class AssistantActivity extends Activity {
                 : new LinearLayout.LayoutParams(-1, dp(66)));
 
         TextView source = text("", HeimdallUi.TYPE_META, MUTED, false);
-        source.setText(R.string.quick_media_no_session);
+        UiText.setText(source, R.string.quick_media_no_session);
         source.setGravity(Gravity.CENTER);
         source.setSingleLine(true);
         source.setEllipsize(TextUtils.TruncateAt.END);
@@ -2986,7 +3181,7 @@ public class AssistantActivity extends Activity {
             subtitle.setVisibility(View.GONE);
             labels.addView(subtitle, new LinearLayout.LayoutParams(-1, -2));
             progress = new QuickVolumeSeekBar(this);
-            progress.setContentDescription(getString(R.string.quick_media_progress));
+            progress.setContentDescription(uiString(R.string.quick_media_progress));
             SeekBar progressControl = progress;
             progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onProgressChanged(SeekBar seekBar, int value,
@@ -3023,15 +3218,15 @@ public class AssistantActivity extends Activity {
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         section.addView(buttons, new LinearLayout.LayoutParams(-1, dp(44)));
         QuickActionButtonView previous = addQuickActionButton(buttons,
-                R.drawable.ic_macro_previous, getString(R.string.quick_media_previous),
+                R.drawable.ic_macro_previous, uiString(R.string.quick_media_previous),
                 QuickActionButtonView.STATE_IDLE,
                 () -> performQuickMediaAction(QuickMediaController.Action.PREVIOUS));
         QuickActionButtonView playPause = addQuickActionButton(buttons,
-                R.drawable.ic_media_play, getString(R.string.quick_media_play),
+                R.drawable.ic_media_play, uiString(R.string.quick_media_play),
                 QuickActionButtonView.STATE_IDLE,
                 () -> performQuickMediaAction(QuickMediaController.Action.PLAY_PAUSE));
         QuickActionButtonView next = addQuickActionButton(buttons,
-                R.drawable.ic_macro_next, getString(R.string.quick_media_next),
+                R.drawable.ic_macro_next, uiString(R.string.quick_media_next),
                 QuickActionButtonView.STATE_IDLE,
                 () -> performQuickMediaAction(QuickMediaController.Action.NEXT));
         View switchDivider = new View(this);
@@ -3044,7 +3239,7 @@ public class AssistantActivity extends Activity {
         switchPlayer.setActionIcon(R.drawable.ic_media_switch);
         switchPlayer.setVisualState(QuickActionButtonView.STATE_IDLE);
         switchPlayer.setPadding(dp(10), dp(10), dp(10), dp(10));
-        switchPlayer.setContentDescription(getString(R.string.quick_media_switch_player));
+        switchPlayer.setContentDescription(uiString(R.string.quick_media_switch_player));
         switchPlayer.setOnClickListener(view -> showQuickMediaSourcePicker());
         switchPlayer.setDelayedEditAction(() -> showQuickActionsEditor(item));
         buttons.addView(switchPlayer, new LinearLayout.LayoutParams(dp(44), -1));
@@ -3074,19 +3269,19 @@ public class AssistantActivity extends Activity {
         for (QuickMediaSurface surface : quickMediaSurfaces) {
             surface.section.setClickable(!snapshot.accessGranted);
             surface.section.setContentDescription(snapshot.accessGranted
-                    ? null : getString(R.string.quick_media_permission));
+                    ? null : uiString(R.string.quick_media_permission));
             surface.source.setTextColor(snapshot.accessGranted
                     ? HeimdallUi.resolveColor(this, MUTED) : HeimdallUi.accent(this));
             if (!snapshot.accessGranted) {
-                surface.source.setText(R.string.quick_media_permission);
+                UiText.setText(surface.source, R.string.quick_media_permission);
             } else if (snapshot.sessions.isEmpty()) {
-                surface.source.setText(getString(R.string.quick_media_current_source,
-                        getString(R.string.quick_media_no_session)));
+                surface.source.setText(uiString(R.string.quick_media_current_source,
+                        uiString(R.string.quick_media_no_session)));
             } else if (snapshot.ambiguous()) {
-                surface.source.setText(getString(R.string.quick_media_current_source,
-                        getString(R.string.quick_media_choose_player)));
+                surface.source.setText(uiString(R.string.quick_media_current_source,
+                        uiString(R.string.quick_media_choose_player)));
             } else {
-                surface.source.setText(getString(R.string.quick_media_current_source,
+                surface.source.setText(uiString(R.string.quick_media_current_source,
                         quickMediaController.sourceName(selected)));
             }
             setQuickMediaButtonAvailable(surface.switchPlayer,
@@ -3095,10 +3290,10 @@ public class AssistantActivity extends Activity {
                 String mediaTitle = QuickMediaController.title(selected);
                 if (mediaTitle.isEmpty() && surface.source.getVisibility() == View.GONE) {
                     mediaTitle = !snapshot.accessGranted
-                            ? getString(R.string.quick_media_permission)
+                            ? uiString(R.string.quick_media_permission)
                             : snapshot.sessions.isEmpty()
-                            ? getString(R.string.quick_media_no_session)
-                            : getString(R.string.quick_media_choose_player);
+                            ? uiString(R.string.quick_media_no_session)
+                            : uiString(R.string.quick_media_choose_player);
                 }
                 surface.title.setText(mediaTitle);
                 surface.title.setVisibility(mediaTitle.isEmpty() ? View.GONE : View.VISIBLE);
@@ -3157,7 +3352,7 @@ public class AssistantActivity extends Activity {
                     selected == null ? null : selected.getPlaybackState());
             surface.playPause.setActionIcon(playing
                     ? R.drawable.ic_macro_pause : R.drawable.ic_media_play);
-            surface.playPause.setContentDescription(getString(playing
+            surface.playPause.setContentDescription(uiString(playing
                     ? R.string.quick_media_pause : R.string.quick_media_play));
             setQuickMediaButtonAvailable(surface.previous,
                     QuickMediaController.supports(selected, QuickMediaController.Action.PREVIOUS));
@@ -3198,7 +3393,7 @@ public class AssistantActivity extends Activity {
             return;
         }
         if (snapshot.sessions.isEmpty()) {
-            showErrorAction(getString(R.string.quick_media_no_session));
+            showErrorAction(uiString(R.string.quick_media_no_session));
             return;
         }
         final PanelOverlay[] holder = new PanelOverlay[1];
@@ -3213,16 +3408,16 @@ public class AssistantActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         shell.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
-        header.addView(text(getString(R.string.quick_media_choose_player),
+        header.addView(text(uiString(R.string.quick_media_choose_player),
                 HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true),
                 new LinearLayout.LayoutParams(0, -1, 1));
         Button close = gridCloseButton(() -> {
             if (holder[0] != null) dismissPanelAnimated(holder[0]);
         });
-        close.setContentDescription(getString(R.string.common_close));
+        close.setContentDescription(uiString(R.string.common_close));
         header.addView(close, new LinearLayout.LayoutParams(dp(42), dp(38)));
 
-        TextView help = text(getString(R.string.quick_media_picker_help),
+        TextView help = text(uiString(R.string.quick_media_picker_help),
                 HeimdallUi.TYPE_META, MUTED, false);
         help.setGravity(Gravity.CENTER_VERTICAL);
         shell.addView(help, new LinearLayout.LayoutParams(-1, dp(36)));
@@ -3266,14 +3461,14 @@ public class AssistantActivity extends Activity {
             name.setEllipsize(TextUtils.TruncateAt.END);
             labels.addView(name);
             TextView detail = text(mediaTitle.isEmpty()
-                    ? getString(canOpen ? R.string.quick_media_open_upper
+                    ? uiString(canOpen ? R.string.quick_media_open_upper
                             : R.string.quick_media_control_only)
                     : mediaTitle, HeimdallUi.TYPE_META, MUTED, false);
             detail.setSingleLine(true);
             detail.setEllipsize(TextUtils.TruncateAt.END);
             labels.addView(detail);
             if (!canPlayPause) {
-                TextView unavailable = text(getString(R.string.quick_media_play_unavailable),
+                TextView unavailable = text(uiString(R.string.quick_media_play_unavailable),
                         HeimdallUi.TYPE_META, MUTED, false);
                 unavailable.setSingleLine(true);
                 unavailable.setEllipsize(TextUtils.TruncateAt.END);
@@ -3284,7 +3479,7 @@ public class AssistantActivity extends Activity {
                     ? R.drawable.ic_open_external : R.drawable.ic_media_switch);
             open.setColorFilter(HeimdallUi.resolveColor(this, MUTED));
             row.addView(open, new LinearLayout.LayoutParams(dp(22), dp(22)));
-            row.setContentDescription(getString(canOpen
+            row.setContentDescription(uiString(canOpen
                     ? R.string.quick_media_switch_to_upper
                     : R.string.quick_media_switch_control_only, sourceName));
             row.setOnClickListener(view -> {
@@ -3314,16 +3509,16 @@ public class AssistantActivity extends Activity {
 
     private void showQuickMediaPermissionDialog(int returnStep) {
         if (returnStep == MEDIA_PERMISSION_RETURN_ACCESS) {
-            showSettingsDecisionPanel(getString(R.string.quick_media_restricted_title),
-                    getString(R.string.quick_media_restricted_step),
+            showSettingsDecisionPanel(uiString(R.string.quick_media_restricted_title),
+                    uiString(R.string.quick_media_restricted_step),
                     null, null,
-                    getString(R.string.quick_media_retry_access),
+                    uiString(R.string.quick_media_retry_access),
                     this::openQuickMediaAccessSettings);
         } else {
-            showSettingsDecisionPanel(getString(R.string.quick_media_permission_title),
-                    getString(R.string.quick_media_permission_explain),
+            showSettingsDecisionPanel(uiString(R.string.quick_media_permission_title),
+                    uiString(R.string.quick_media_permission_explain),
                     null, null,
-                    getString(R.string.quick_media_open_settings),
+                    uiString(R.string.quick_media_open_settings),
                     this::openQuickMediaAccessSettings);
         }
     }
@@ -3341,7 +3536,7 @@ public class AssistantActivity extends Activity {
                 startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
             } catch (ActivityNotFoundException | SecurityException unavailable) {
                 pendingMediaPermissionReturn = MEDIA_PERMISSION_RETURN_NONE;
-                showErrorAction(getString(R.string.quick_media_settings_unavailable));
+                showErrorAction(uiString(R.string.quick_media_settings_unavailable));
             }
         }
     }
@@ -3356,7 +3551,7 @@ public class AssistantActivity extends Activity {
             }
         }
         if (target == null) {
-            showErrorAction(getString(R.string.quick_media_session_ended));
+            showErrorAction(uiString(R.string.quick_media_session_ended));
             return;
         }
         Intent launch = quickMediaController.launchIntent(target);
@@ -3365,7 +3560,7 @@ public class AssistantActivity extends Activity {
             Display upper = displays == null ? null
                     : displays.getDisplay(Display.DEFAULT_DISPLAY);
             if (upper == null || !upper.isValid()) {
-                showErrorAction(getString(R.string.error_upper_screen_not_found));
+                showErrorAction(uiString(R.string.error_upper_screen_not_found));
                 return;
             }
             ActivityOptions options = ActivityOptions.makeBasic();
@@ -3375,11 +3570,11 @@ public class AssistantActivity extends Activity {
             try {
                 startActivity(launch, options.toBundle());
             } catch (RuntimeException error) {
-                showErrorAction(getString(R.string.quick_media_open_failed));
+                showErrorAction(uiString(R.string.quick_media_open_failed));
                 return;
             }
         } else {
-            showAction(getString(R.string.quick_media_control_only));
+            showAction(uiString(R.string.quick_media_control_only));
         }
         quickMediaController.select(target);
     }
@@ -3434,13 +3629,13 @@ public class AssistantActivity extends Activity {
 
     private void showQuickActionsEditor(WidgetLayout.Item item) {
         if (item == null || hasUnsavedWidgetLayout()) {
-            showErrorAction(getString(R.string.quick_actions_save_layout_first));
+            showErrorAction(uiString(R.string.quick_actions_save_layout_first));
             return;
         }
         WidgetLayout.Item profileItem = resolveProfileWidgetItem(
                 item, WidgetLayout.TYPE_QUICK_ACTIONS);
         if (profileItem == null) {
-            showErrorAction(getString(R.string.quick_actions_save_layout_first));
+            showErrorAction(uiString(R.string.quick_actions_save_layout_first));
             return;
         }
         QuickActionsConfig draft = item.safeQuickActions().copy();
@@ -3456,16 +3651,16 @@ public class AssistantActivity extends Activity {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         shell.addView(header, new LinearLayout.LayoutParams(-1, dp(44)));
-        header.addView(text(getString(R.string.quick_actions_editor_title),
+        header.addView(text(uiString(R.string.quick_actions_editor_title),
                 HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true),
                 new LinearLayout.LayoutParams(0, -1, 1));
         Button close = gridCloseButton(() -> {
             if (holder[0] != null) dismissPanelAnimated(holder[0]);
         });
-        close.setContentDescription(getString(R.string.common_close));
+        close.setContentDescription(uiString(R.string.common_close));
         header.addView(close, new LinearLayout.LayoutParams(dp(42), dp(38)));
 
-        TextView help = text(getString(R.string.quick_actions_editor_help),
+        TextView help = text(uiString(R.string.quick_actions_editor_help),
                 HeimdallUi.TYPE_META, MUTED, false);
         help.setGravity(Gravity.CENTER_VERTICAL);
         help.setSingleLine(true);
@@ -3477,8 +3672,8 @@ public class AssistantActivity extends Activity {
         Runnable refreshSizeHint = () -> {
             int[] minimum = quickActionsSuggestedGrid(item, draft);
             sizeHint.setText(minimum == null
-                    ? getString(R.string.quick_actions_resize_required)
-                    : getString(R.string.quick_actions_grid_hint,
+                    ? uiString(R.string.quick_actions_resize_required)
+                    : uiString(R.string.quick_actions_grid_hint,
                             minimum[0], minimum[1], item.w, item.h));
         };
 
@@ -3494,7 +3689,7 @@ public class AssistantActivity extends Activity {
         shell.addView(scroll, new LinearLayout.LayoutParams(-1,
                 Math.min(dp(330), availableScrollHeight)));
 
-        TextView buttonLabel = text(getString(R.string.quick_actions_buttons),
+        TextView buttonLabel = text(uiString(R.string.quick_actions_buttons),
                 HeimdallUi.TYPE_LABEL, TEXT, true);
         controls.addView(buttonLabel, new LinearLayout.LayoutParams(-1, dp(28)));
         LinearLayout buttonRows = new LinearLayout(this);
@@ -3511,7 +3706,7 @@ public class AssistantActivity extends Activity {
             refreshSizeHint.run();
         };
         refreshButtonRows[0].run();
-        Button addButton = editorButton(getString(R.string.quick_actions_add_button),
+        Button addButton = editorButton(uiString(R.string.quick_actions_add_button),
                 () -> showQuickActionPicker(draft, draft.actions.size(), refreshButtonRows[0]));
         addButtonHolder[0] = addButton;
         addButton.setEnabled(draft.actions.size() < QuickActionsConfig.MAX_ACTIONS);
@@ -3534,14 +3729,12 @@ public class AssistantActivity extends Activity {
         capabilityDividerParams.setMargins(dp(8), 0, dp(8), dp(4));
         controls.addView(capabilityDivider, capabilityDividerParams);
 
-        CheckBox mediaControls = new CheckBox(this);
-        mediaControls.setText(R.string.quick_actions_media_enabled);
+        SettingsSwitch mediaControls = new SettingsSwitch(this);
+        UiText.setText(mediaControls, R.string.quick_actions_media_enabled);
         mediaControls.setChecked(draft.mediaControls);
-        mediaControls.setTextSize(12);
-        styleCheckBox(mediaControls);
-        controls.addView(mediaControls, new LinearLayout.LayoutParams(-1, dp(42)));
-        Button mediaMode = editorButton(getString(R.string.quick_actions_media_mode,
-                getString(QuickActionsConfig.MEDIA_FULL.equals(draft.mediaMode)
+        controls.addView(mediaControls, new LinearLayout.LayoutParams(-1, -2));
+        Button mediaMode = editorButton(uiString(R.string.quick_actions_media_mode,
+                uiString(QuickActionsConfig.MEDIA_FULL.equals(draft.mediaMode)
                 ? R.string.quick_actions_media_full : R.string.quick_actions_media_compact)),
                 () -> {});
         mediaMode.setEnabled(draft.mediaControls);
@@ -3553,35 +3746,31 @@ public class AssistantActivity extends Activity {
         mediaMode.setOnClickListener(view -> {
             draft.mediaMode = QuickActionsConfig.MEDIA_FULL.equals(draft.mediaMode)
                     ? QuickActionsConfig.MEDIA_COMPACT : QuickActionsConfig.MEDIA_FULL;
-            mediaMode.setText(getString(R.string.quick_actions_media_mode,
-                    getString(QuickActionsConfig.MEDIA_FULL.equals(draft.mediaMode)
+            mediaMode.setText(uiString(R.string.quick_actions_media_mode,
+                    uiString(QuickActionsConfig.MEDIA_FULL.equals(draft.mediaMode)
                     ? R.string.quick_actions_media_full : R.string.quick_actions_media_compact)));
             refreshSizeHint.run();
         });
         controls.addView(mediaMode, new LinearLayout.LayoutParams(-1, dp(42)));
 
-        CheckBox mediaVolume = new CheckBox(this);
-        mediaVolume.setText(R.string.quick_actions_media_volume_enabled);
+        SettingsSwitch mediaVolume = new SettingsSwitch(this);
+        UiText.setText(mediaVolume, R.string.quick_actions_media_volume_enabled);
         mediaVolume.setChecked(draft.mediaVolume);
-        mediaVolume.setTextSize(12);
-        styleCheckBox(mediaVolume);
         mediaVolume.setOnCheckedChangeListener((buttonView, checked) -> {
             draft.mediaVolume = checked;
             refreshSizeHint.run();
         });
-        controls.addView(mediaVolume, new LinearLayout.LayoutParams(-1, dp(42)));
+        controls.addView(mediaVolume, new LinearLayout.LayoutParams(-1, -2));
 
-        CheckBox linkedBrightness = new CheckBox(this);
-        linkedBrightness.setText(R.string.quick_actions_linked_brightness_enabled);
+        SettingsSwitch linkedBrightness = new SettingsSwitch(this);
+        UiText.setText(linkedBrightness, R.string.quick_actions_linked_brightness_enabled);
         linkedBrightness.setChecked(draft.linkedBrightness);
         linkedBrightness.setEnabled(ThorDirectController.isSupported());
-        linkedBrightness.setTextSize(12);
-        styleCheckBox(linkedBrightness);
         linkedBrightness.setOnCheckedChangeListener((buttonView, checked) -> {
             draft.linkedBrightness = checked;
             refreshSizeHint.run();
         });
-        controls.addView(linkedBrightness, new LinearLayout.LayoutParams(-1, dp(42)));
+        controls.addView(linkedBrightness, new LinearLayout.LayoutParams(-1, -2));
 
         View footerDivider = new View(this);
         footerDivider.setBackgroundColor(
@@ -3592,10 +3781,10 @@ public class AssistantActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(0, dp(5), 0, 0);
         shell.addView(actions, new LinearLayout.LayoutParams(-1, dp(50)));
-        actions.addView(editorButton(getString(R.string.common_cancel), () -> {
+        actions.addView(editorButton(uiString(R.string.common_cancel), () -> {
             if (holder[0] != null) dismissPanelAnimated(holder[0]);
         }));
-        Button save = editorButton(getString(R.string.common_save), () -> {
+        Button save = editorButton(uiString(R.string.common_save), () -> {
             draft.mediaVolume = mediaVolume.isChecked();
             draft.mediaControls = mediaControls.isChecked();
             draft.linkedBrightness = linkedBrightness.isChecked();
@@ -3603,8 +3792,8 @@ public class AssistantActivity extends Activity {
             if (!quickActionsFitCurrentWidget(item, saved)) {
                 int[] minimum = quickActionsSuggestedGrid(item, saved);
                 showErrorAction(minimum == null
-                        ? getString(R.string.quick_actions_resize_required)
-                        : getString(R.string.quick_actions_resize_to,
+                        ? uiString(R.string.quick_actions_resize_required)
+                        : uiString(R.string.quick_actions_resize_to,
                                 minimum[0], minimum[1]));
                 return;
             }
@@ -3616,7 +3805,7 @@ public class AssistantActivity extends Activity {
             item.quickActions = saved.copy();
             mirrorQuickActionsIntoEquivalentDraft(profileItem, saved);
             ProfileStore.saveProfiles(this, profiles);
-            showAction(getString(R.string.quick_actions_saved));
+            showAction(uiString(R.string.quick_actions_saved));
             if (holder[0] != null) {
                 dismissPanelAnimated(holder[0], () -> {
                     rebuildContent();
@@ -3625,7 +3814,7 @@ public class AssistantActivity extends Activity {
                         showQuickMediaSourcePicker();
                     }
                     if (newlyEnabledBrightness && !ThorDirectController.isReady(this)) {
-                        showErrorAction(getString(R.string.quick_actions_brightness_unavailable));
+                        showErrorAction(uiString(R.string.quick_actions_brightness_unavailable));
                     }
                 });
             } else {
@@ -3634,7 +3823,7 @@ public class AssistantActivity extends Activity {
                     showQuickMediaSourcePicker();
                 }
                 if (newlyEnabledBrightness && !ThorDirectController.isReady(this)) {
-                    showErrorAction(getString(R.string.quick_actions_brightness_unavailable));
+                    showErrorAction(uiString(R.string.quick_actions_brightness_unavailable));
                 }
             }
         });
@@ -3665,7 +3854,7 @@ public class AssistantActivity extends Activity {
             row.addView(number, new LinearLayout.LayoutParams(dp(26), -1));
             HeimdallActionCatalog.Entry entry =
                     HeimdallActionCatalog.findQuickAction(draft.actionAt(index));
-            Button action = editorButton(getString(entry.labelRes),
+            Button action = editorButton(uiString(entry.labelRes),
                     () -> showQuickActionPicker(draft, actionIndex, refresh));
             action.setTextSize(HeimdallUi.TYPE_BUTTON_COMPACT);
             HeimdallUi.applyChoiceButton(this, action, true);
@@ -3678,14 +3867,14 @@ public class AssistantActivity extends Activity {
                 draft.moveAction(actionIndex, actionIndex - 1);
                 refresh.run();
             });
-            up.setContentDescription(getString(R.string.quick_actions_move_up));
+            up.setContentDescription(uiString(R.string.quick_actions_move_up));
             up.setEnabled(index > 0);
             row.addView(up, new LinearLayout.LayoutParams(dp(38), -1));
             Button down = editorButton("\u2193", () -> {
                 draft.moveAction(actionIndex, actionIndex + 1);
                 refresh.run();
             });
-            down.setContentDescription(getString(R.string.quick_actions_move_down));
+            down.setContentDescription(uiString(R.string.quick_actions_move_down));
             down.setEnabled(index < draft.actions.size() - 1);
             LinearLayout.LayoutParams downParams =
                     new LinearLayout.LayoutParams(dp(38), -1);
@@ -3695,7 +3884,7 @@ public class AssistantActivity extends Activity {
                 draft.removeActionAt(actionIndex);
                 refresh.run();
             });
-            remove.setContentDescription(getString(R.string.quick_actions_remove_button));
+            remove.setContentDescription(uiString(R.string.quick_actions_remove_button));
             LinearLayout.LayoutParams removeParams =
                     new LinearLayout.LayoutParams(dp(38), -1);
             removeParams.setMargins(dp(4), 0, 0, 0);
@@ -3812,7 +4001,7 @@ public class AssistantActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         shell.addView(header, new LinearLayout.LayoutParams(-1, dp(44)));
-        header.addView(text(getString(R.string.quick_actions_picker_title),
+        header.addView(text(uiString(R.string.quick_actions_picker_title),
                 HeimdallUi.TYPE_PAGE_TITLE, TEXT, true),
                 new LinearLayout.LayoutParams(0, -1, 1));
         Button close = gridCloseButton(() -> {
@@ -3823,7 +4012,7 @@ public class AssistantActivity extends Activity {
         list.setOrientation(LinearLayout.VERTICAL);
         shell.addView(list, new LinearLayout.LayoutParams(-1, -2));
         for (HeimdallActionCatalog.Entry entry : HeimdallActionCatalog.quickActionEntries()) {
-            Button choice = editorButton(getString(entry.labelRes), () -> {
+            Button choice = editorButton(uiString(entry.labelRes), () -> {
                 draft.setActionAt(slot, entry.id);
                 onSelection.run();
                 if (holder[0] != null) dismissPanelAnimated(holder[0]);
@@ -3900,12 +4089,12 @@ public class AssistantActivity extends Activity {
             showQuickScreenshotResult(result);
             if (result) {
                 if (galleryIndexed) {
-                    showAction(getString(R.string.screenshot_saved));
+                    showAction(uiString(R.string.screenshot_saved));
                 } else {
-                    showErrorAction(getString(R.string.gallery_screenshot_unindexed));
+                    showErrorAction(uiString(R.string.gallery_screenshot_unindexed));
                 }
             } else {
-                showErrorAction(getString(R.string.screenshot_save_failed));
+                showErrorAction(uiString(R.string.screenshot_save_failed));
             }
         });
     }
@@ -3930,7 +4119,7 @@ public class AssistantActivity extends Activity {
             uiHandler.postDelayed(() -> {
                 updateQuickRecordButtons();
                 String message = nonEmpty(ScreenRecordingService.lastStatus(),
-                        getString(R.string.recording_stopped));
+                        uiString(R.string.recording_stopped));
                 if (ScreenRecordingService.lastStatusIsError()) {
                     showErrorAction(message);
                 } else {
@@ -3946,7 +4135,7 @@ public class AssistantActivity extends Activity {
         }
         updateTargetDisplayInfo();
         if (targetDisplayId != Display.DEFAULT_DISPLAY) {
-            showErrorAction(getString(R.string.error_projection_route_unconfirmed));
+            showErrorAction(uiString(R.string.error_projection_route_unconfirmed));
             return;
         }
         pendingRecordingProfileName = selectedProfile == null ? "Profile" : selectedProfile.name;
@@ -3963,7 +4152,7 @@ public class AssistantActivity extends Activity {
         MediaProjectionManager manager =
                 (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
         if (manager == null) {
-            showErrorAction(getString(R.string.error_recording_unsupported));
+            showErrorAction(uiString(R.string.error_recording_unsupported));
             pendingRecordingProfileName = null;
             return false;
         }
@@ -3979,7 +4168,7 @@ public class AssistantActivity extends Activity {
             return true;
         } catch (RuntimeException error) {
             pendingRecordingProfileName = null;
-            showErrorAction(getString(R.string.error_recording_unsupported));
+            showErrorAction(uiString(R.string.error_recording_unsupported));
             return false;
         }
     }
@@ -4007,8 +4196,8 @@ public class AssistantActivity extends Activity {
             updateQuickRecordButtons();
             showAction(nonEmpty(ScreenRecordingService.lastStatus(),
                     ScreenRecordingService.isRecording()
-                            ? getString(R.string.recording_upper_screen)
-                            : getString(R.string.recording_start_failed)));
+                            ? uiString(R.string.recording_upper_screen)
+                            : uiString(R.string.recording_start_failed)));
         }, 700);
     }
 
@@ -4021,16 +4210,17 @@ public class AssistantActivity extends Activity {
             button.setVisualState(quickRecordVisualState());
             button.setContentDescription(quickRecordActionDescription());
         }
+        refreshPortalSettings();
     }
 
     private String quickRecordActionDescription() {
         if (ScreenRecordingService.isRecording()) {
-            return getString(R.string.recording_stop_upper_screen);
+            return uiString(R.string.recording_stop_upper_screen);
         }
         if (UpperScreenProjectionService.isActiveOrStarting()) {
-            return getString(R.string.magnifier_stop_upper_screen);
+            return uiString(R.string.magnifier_stop_upper_screen);
         }
-        return getString(R.string.recording_start_upper_screen);
+        return uiString(R.string.recording_start_upper_screen);
     }
 
     private int quickRecordVisualState() {
@@ -4046,13 +4236,13 @@ public class AssistantActivity extends Activity {
     private void requestMagnifierProjection(WidgetLayout.Item item) {
         if (ScreenRecordingService.isRecording()) {
             clearPendingMagnifierRegionAfterProjection();
-            showErrorAction(getString(R.string.error_recording_magnifier_conflict));
+            showErrorAction(uiString(R.string.error_recording_magnifier_conflict));
             return;
         }
         updateTargetDisplayInfo();
         if (targetDisplayId != Display.DEFAULT_DISPLAY) {
             clearPendingMagnifierRegionAfterProjection();
-            showErrorAction(getString(R.string.error_magnifier_default_display_only));
+            showErrorAction(uiString(R.string.error_magnifier_default_display_only));
             return;
         }
         if (!UpperScreenProjectionService.isMultiPortalMode()) {
@@ -4071,7 +4261,7 @@ public class AssistantActivity extends Activity {
                 (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
         if (manager == null) {
             clearPendingMagnifierRegionAfterProjection();
-            showErrorAction(getString(R.string.error_magnifier_unsupported));
+            showErrorAction(uiString(R.string.error_magnifier_unsupported));
             return;
         }
         pendingMagnifierProjectionItem = item;
@@ -4112,7 +4302,7 @@ public class AssistantActivity extends Activity {
         } catch (Throwable ignored) {
             UpperScreenProjectionService.cancelStarting();
             clearPendingMagnifierRegionAfterProjection();
-            showErrorAction(getString(R.string.error_magnifier_start));
+            showErrorAction(uiString(R.string.error_magnifier_start));
             return;
         }
         updateQuickRecordButtons();
@@ -4136,18 +4326,14 @@ public class AssistantActivity extends Activity {
 
     private void startMagnifierRegionCapture(WidgetLayout.Item item, float targetAspectRatio,
             boolean settingsDraftOrigin) {
+        WidgetLayout.Item savedItem = item;
         if (settingsDraftOrigin) {
-            WidgetLayout.Item currentSettingsDraft = ensureSettingsMagnifierDraft();
-            if (activeScreen != SCREEN_SETTINGS
-                    || activeSettingsSection != SETTINGS_MAGNIFIER
-                    || currentSettingsDraft == null
-                    || item == null
-                    || item.itemId == null
-                    || !item.itemId.equals(currentSettingsDraft.itemId)) {
-                clearPendingMagnifierRegionAfterProjection();
-                return;
-            }
-            item = currentSettingsDraft;
+            PortalSettingsDraft.Entry entry = isShowingPortalSettings() && item != null
+                    ? portalSettingsDraft.find(item.itemId) : null;
+            // A delayed permission callback must still belong to the original draft.
+            if (entry == null || entry.item != item) return;
+            savedItem = portalSettingsDraft.savedItem(selectedProfile, entry);
+            if (savedItem == null || magnifierRegionCaptureInProgress) return;
         }
         if (!UpperScreenProjectionService.isRunning()) {
             pendingMagnifierRegionAfterProjectionItem = item;
@@ -4155,7 +4341,8 @@ public class AssistantActivity extends Activity {
                     Math.max(0.2f, Math.min(5f, targetAspectRatio));
             pendingMagnifierRegionAfterProjectionUsesSettingsDraft = settingsDraftOrigin;
             pendingMagnifierRegionStartAttempts = 0;
-            requestMagnifierProjection(item);
+            requestMagnifierProjection(savedItem);
+            refreshPortalSettings();
             return;
         }
         pendingMagnifierRegionItem = item;
@@ -4185,7 +4372,7 @@ public class AssistantActivity extends Activity {
             pendingMagnifierRegionUsesDraft = false;
             pendingMagnifierRegionUsesSettingsDraft = false;
             magnifierWasFrozenBeforeRegionCapture = false;
-            showErrorAction(getString(R.string.error_upper_screen_not_found));
+            showErrorAction(uiString(R.string.error_upper_screen_not_found));
             return;
         }
         ActivityOptions options = ActivityOptions.makeBasic();
@@ -4199,27 +4386,16 @@ public class AssistantActivity extends Activity {
         }
         try {
             startActivity(intent, options.toBundle());
+            refreshPortalSettings();
         } catch (Throwable t) {
-            if (UpperScreenProjectionService.isMultiPortalMode()) {
-                UpperScreenProjectionService.setPortalFrozen(
-                        item.itemId, magnifierWasFrozenBeforeRegionCapture);
-            } else {
-                UpperScreenProjectionService.setFrozen(magnifierWasFrozenBeforeRegionCapture);
-            }
-            magnifierWasFrozenBeforeRegionCapture = false;
-            magnifierRegionCaptureInProgress = false;
-            captureInProgress = false;
-            pendingMagnifierRegionItem = null;
-            pendingMagnifierRegionProfile = null;
-            pendingMagnifierRegionUsesDraft = false;
-            pendingMagnifierRegionUsesSettingsDraft = false;
+            cancelMagnifierRegionCapture();
             String reason = t.getClass().getSimpleName();
             String detail = t.getMessage();
             if (detail != null && !detail.trim().isEmpty()) {
                 detail = detail.trim();
                 reason += ": " + detail.substring(0, Math.min(80, detail.length()));
             }
-            showErrorAction(getString(R.string.error_upper_screen_region_start, reason));
+            showErrorAction(uiString(R.string.error_upper_screen_region_start, reason));
         }
     }
 
@@ -4245,7 +4421,7 @@ public class AssistantActivity extends Activity {
                 return;
             }
             clearPendingMagnifierRegionAfterProjection();
-            showErrorAction(getString(R.string.error_magnifier_start));
+            showErrorAction(uiString(R.string.error_magnifier_start));
             return;
         }
         float targetAspectRatio = pendingMagnifierRegionAfterProjectionAspectRatio;
@@ -4258,8 +4434,10 @@ public class AssistantActivity extends Activity {
     private void clearPendingMagnifierRegionAfterProjection() {
         pendingMagnifierRegionAfterProjectionItem = null;
         pendingMagnifierRegionAfterProjectionAspectRatio = 0f;
+        boolean wasSettingsDraft = pendingMagnifierRegionAfterProjectionUsesSettingsDraft;
         pendingMagnifierRegionAfterProjectionUsesSettingsDraft = false;
         pendingMagnifierRegionStartAttempts = 0;
+        if (wasSettingsDraft) refreshPortalSettings();
     }
 
     private void handleMagnifierRegionPreview(Intent intent) {
@@ -4295,18 +4473,29 @@ public class AssistantActivity extends Activity {
 
     private void cancelMagnifierRegionCapture() {
         WidgetLayout.Item item = pendingMagnifierRegionItem;
-        if (item != null) {
-            if (UpperScreenProjectionService.isMultiPortalMode()) {
-                UpperScreenProjectionService.updatePortalSpec(item.itemId, item);
-            } else {
-                UpperScreenProjectionService.setRegion(item.magnifierLeft, item.magnifierTop,
-                        item.magnifierRight, item.magnifierBottom);
-                UpperScreenProjectionService.setTuning(
-                        WidgetLayout.magnifierTargetAspectRatio(item),
-                        item.magnifierFps, item.magnifierZoom);
-            }
-        }
+        if (pendingMagnifierRegionUsesSettingsDraft) item = savedPortalForRegionCapture();
+        applyMagnifierRegionRuntime(item);
         finishMagnifierRegionCapture();
+    }
+
+    private WidgetLayout.Item savedPortalForRegionCapture() {
+        WidgetLayout.Item item = pendingMagnifierRegionItem;
+        if (item == null || pendingMagnifierRegionProfile != selectedProfile) return null;
+        WidgetLayout.Item saved = selectedProfile.safeWidgetLayout().findItemById(item.itemId);
+        return saved != null && WidgetLayout.TYPE_MAGNIFIER.equals(saved.type) ? saved : null;
+    }
+
+    private void applyMagnifierRegionRuntime(WidgetLayout.Item item) {
+        if (item == null) return;
+        if (UpperScreenProjectionService.isMultiPortalMode()) {
+            UpperScreenProjectionService.updatePortalSpec(item.itemId, item);
+        } else {
+            UpperScreenProjectionService.setRegion(item.magnifierLeft, item.magnifierTop,
+                    item.magnifierRight, item.magnifierBottom);
+            UpperScreenProjectionService.setTuning(
+                    WidgetLayout.magnifierTargetAspectRatio(item),
+                    item.magnifierFps, item.magnifierZoom);
+        }
     }
 
     private void handleMagnifierRegionCaptured(Intent intent) {
@@ -4335,12 +4524,19 @@ public class AssistantActivity extends Activity {
         if (item == null || profile == null) {
             return;
         }
+        boolean settingsDraftCapture = pendingMagnifierRegionUsesSettingsDraft;
+        PortalSettingsDraft.Entry entry = settingsDraftCapture && isShowingPortalSettings()
+                ? portalSettingsDraft.find(item.itemId) : null;
+        if (settingsDraftCapture && (entry == null || entry.item != item || profile != selectedProfile)) {
+            cancelMagnifierRegionCapture();
+            return;
+        }
         item.magnifierLeft = left;
         item.magnifierTop = top;
         item.magnifierRight = right;
         item.magnifierBottom = bottom;
         item.magnifierAspectRatio = aspectRatio;
-        if (pendingMagnifierRegionUsesSettingsDraft) {
+        if (settingsDraftCapture) {
             item.magnifierLeft = Math.max(0f, Math.min(0.98f, item.magnifierLeft));
             item.magnifierTop = Math.max(0f, Math.min(0.98f, item.magnifierTop));
             item.magnifierRight = Math.max(item.magnifierLeft + 0.02f,
@@ -4349,30 +4545,16 @@ public class AssistantActivity extends Activity {
                     Math.min(1f, item.magnifierBottom));
             item.magnifierAspectRatio = Math.max(0.2f,
                     Math.min(5f, item.magnifierAspectRatio));
-            settingsMagnifierDirtyMask |= MAGNIFIER_DIRTY_REGION;
+            entry.touched |= PortalSettingsDraft.REGION;
         } else if (pendingMagnifierRegionUsesDraft) {
             draftWidgetLayout.sanitize();
         } else {
             profile.safeWidgetLayout().sanitize();
             ProfileStore.saveProfiles(this, profiles);
         }
-        if (UpperScreenProjectionService.isMultiPortalMode()) {
-            UpperScreenProjectionService.updatePortalSpec(item.itemId, item);
-        } else {
-            UpperScreenProjectionService.setRegion(item.magnifierLeft, item.magnifierTop,
-                    item.magnifierRight, item.magnifierBottom);
-            UpperScreenProjectionService.setTuning(
-                    WidgetLayout.magnifierTargetAspectRatio(item),
-                    item.magnifierFps, item.magnifierZoom);
-        }
-        boolean settingsDraftCapture = pendingMagnifierRegionUsesSettingsDraft;
+        applyMagnifierRegionRuntime(settingsDraftCapture ? savedPortalForRegionCapture() : item);
         finishMagnifierRegionCapture();
-        if (settingsDraftCapture && activeScreen == SCREEN_SETTINGS
-                && activeSettingsSection == SETTINGS_MAGNIFIER) {
-            refreshSettingsContent();
-        } else {
-            rebuildContent();
-        }
+        if (!settingsDraftCapture) rebuildContent();
     }
 
     private void finishMagnifierRegionCapture() {
@@ -4391,6 +4573,7 @@ public class AssistantActivity extends Activity {
         pendingMagnifierRegionUsesSettingsDraft = false;
         captureInProgress = false;
         resumeMagnifierViews();
+        refreshPortalSettings();
     }
 
     private boolean isTranslationRegionIntent(Intent intent) {
@@ -4405,7 +4588,7 @@ public class AssistantActivity extends Activity {
     private void startQuickTranslationRegionCapture(WidgetLayout.Item item) {
         WidgetLayout.Item profileItem = resolveTranslationProfileItem(item);
         if (profileItem == null) {
-            showErrorAction(getString(R.string.translation_widget_unavailable));
+            showErrorAction(uiString(R.string.translation_widget_unavailable));
             return;
         }
         translationEditorDraft = profileItem.copy();
@@ -4417,7 +4600,7 @@ public class AssistantActivity extends Activity {
         if (draft == null || captureInProgress) return;
         Display targetDisplay = findCaptureDisplay();
         if (targetDisplay == null) {
-            showErrorAction(getString(R.string.error_upper_screen_not_found));
+            showErrorAction(uiString(R.string.error_upper_screen_not_found));
             return;
         }
         translationRegionQuickEntry = quickEntry;
@@ -4438,7 +4621,7 @@ public class AssistantActivity extends Activity {
             startActivity(intent, options.toBundle());
         } catch (Throwable error) {
             cancelTranslationRegionCapture();
-            showErrorAction(getString(R.string.error_translation_region_start));
+            showErrorAction(uiString(R.string.error_translation_region_start));
         }
     }
 
@@ -4464,7 +4647,7 @@ public class AssistantActivity extends Activity {
             if (profileItem == null) {
                 translationEditorDraft = null;
                 finishTranslationRegionCapture();
-                showErrorAction(getString(R.string.translation_widget_unavailable));
+                showErrorAction(uiString(R.string.translation_widget_unavailable));
                 return;
             }
             TranslationConfig saved = config.copy();
@@ -4475,14 +4658,14 @@ public class AssistantActivity extends Activity {
             translationEditorDraft = null;
             finishTranslationRegionCapture();
             rebuildContent();
-            showAction(getString(R.string.translation_region_saved));
+            showAction(uiString(R.string.translation_region_saved));
             return;
         }
         finishTranslationRegionCapture();
         if (translationEditorRefresh != null) {
             translationEditorRefresh.run();
         }
-        showAction(getString(R.string.translation_region_draft_updated));
+        showAction(uiString(R.string.translation_region_draft_updated));
     }
 
     private void cancelTranslationRegionCapture() {
@@ -4595,20 +4778,20 @@ public class AssistantActivity extends Activity {
 
     private void chooseCanvasImage(WidgetLayout.Item item, int frameWidth, int frameHeight) {
         if (hasUnsavedWidgetLayout()) {
-            showErrorAction(getString(R.string.canvas_save_layout_first));
+            showErrorAction(uiString(R.string.canvas_save_layout_first));
             return;
         }
         WidgetLayout.Item targetItem = resolveCanvasProfileItem(item);
         if (targetItem == null) {
-            showErrorAction(getString(R.string.canvas_unavailable));
+            showErrorAction(uiString(R.string.canvas_unavailable));
             return;
         }
         GameProfile profile = selectedProfile;
-        showSettingsDecisionPanel(getString(R.string.gallery_canvas_source_title),
-                getString(R.string.gallery_canvas_source_message),
-                getString(R.string.gallery_canvas_device_files), () ->
+        showSettingsDecisionPanel(uiString(R.string.gallery_canvas_source_title),
+                uiString(R.string.gallery_canvas_source_message),
+                uiString(R.string.gallery_canvas_device_files), () ->
                         openCanvasDevicePicker(profile, targetItem, frameWidth, frameHeight),
-                getString(R.string.gallery_canvas_picker_title), () ->
+                uiString(R.string.gallery_canvas_picker_title), () ->
                         showCanvasGalleryPicker(profile, targetItem,
                                 Math.max(1, frameWidth), Math.max(1, frameHeight)));
     }
@@ -4632,7 +4815,7 @@ public class AssistantActivity extends Activity {
             startActivityForResult(intent, REQUEST_CANVAS_IMAGE);
         } catch (Exception ex) {
             cancelPendingCanvasImport();
-            showErrorAction(getString(R.string.error_open_image_picker));
+            showErrorAction(uiString(R.string.error_open_image_picker));
         }
     }
 
@@ -4682,7 +4865,7 @@ public class AssistantActivity extends Activity {
         if (!isCanvasTargetValid(profile, item) || selectedProfile != profile
                 || hasUnsavedWidgetLayout() || item.canvasConfig == null) return;
         if (item.canvasConfig.animated || item.canvasConfig.video) {
-            showErrorAction(getString(R.string.canvas_slideshow_static_only));
+            showErrorAction(uiString(R.string.canvas_slideshow_static_only));
             return;
         }
         final PanelOverlay[] overlay = new PanelOverlay[1];
@@ -4707,7 +4890,7 @@ public class AssistantActivity extends Activity {
                             item.canvasConfig = config.copy();
                             ProfileStore.saveProfiles(AssistantActivity.this, profiles);
                             rebuildContent();
-                            showAction(getString(R.string.canvas_slideshow_saved));
+                            showAction(uiString(R.string.canvas_slideshow_saved));
                         });
                     }
                     @Override public void onCancel() {
@@ -4742,7 +4925,7 @@ public class AssistantActivity extends Activity {
     private void openSlideshowDevicePicker(CanvasSlideshowEditor editor) {
         if (!slideshowTargetValid(editor)) return;
         if (editor.isFull()) {
-            showErrorAction(getString(R.string.canvas_slideshow_limit));
+            showErrorAction(uiString(R.string.canvas_slideshow_limit));
             return;
         }
         cancelPendingSlideshowImport();
@@ -4758,14 +4941,14 @@ public class AssistantActivity extends Activity {
             startActivityForResult(intent, REQUEST_CANVAS_SLIDESHOW_IMAGE);
         } catch (Exception ex) {
             pendingSlideshowDeviceEditor = null;
-            showErrorAction(getString(R.string.error_open_image_picker));
+            showErrorAction(uiString(R.string.error_open_image_picker));
         }
     }
 
     private void showSlideshowGalleryPicker(CanvasSlideshowEditor editor) {
         if (!slideshowTargetValid(editor)) return;
         if (editor.isFull()) {
-            showErrorAction(getString(R.string.canvas_slideshow_limit));
+            showErrorAction(uiString(R.string.canvas_slideshow_limit));
             return;
         }
         cancelPendingSlideshowImport();
@@ -4806,11 +4989,11 @@ public class AssistantActivity extends Activity {
         if (!slideshowTargetValid(editor) || source == null) return;
         if (source.canvas != null) {
             if (source.canvas.animated || source.canvas.video) {
-                showErrorAction(getString(R.string.canvas_slideshow_static_only));
+                showErrorAction(uiString(R.string.canvas_slideshow_static_only));
             } else if (CanvasAssetStore.resolve(this, source.canvas.assetId) == null) {
-                showErrorAction(getString(R.string.gallery_image_unavailable));
+                showErrorAction(uiString(R.string.gallery_image_unavailable));
             } else if (!editor.add(source.canvas.assetId)) {
-                showErrorAction(getString(R.string.canvas_slideshow_limit));
+                showErrorAction(uiString(R.string.canvas_slideshow_limit));
             }
         } else if (source.uri != null) {
             importSlideshowImages(Collections.singletonList(source.uri), 0, editor);
@@ -4822,7 +5005,7 @@ public class AssistantActivity extends Activity {
         if (index == 0) cancelPendingSlideshowImport();
         if (!slideshowTargetValid(editor) || images == null || index >= images.size()) return;
         if (editor.isFull()) {
-            showErrorAction(getString(R.string.canvas_slideshow_limit));
+            showErrorAction(uiString(R.string.canvas_slideshow_limit));
             return;
         }
         int generation = slideshowImportGeneration;
@@ -4833,9 +5016,9 @@ public class AssistantActivity extends Activity {
                         if (!slideshowTargetValid(editor)
                                 || generation != slideshowImportGeneration) return;
                         if (asset.animated || asset.video) {
-                            showErrorAction(getString(R.string.canvas_slideshow_static_only));
+                            showErrorAction(uiString(R.string.canvas_slideshow_static_only));
                         } else if (!editor.add(asset.assetId)) {
-                            showErrorAction(getString(R.string.canvas_slideshow_limit));
+                            showErrorAction(uiString(R.string.canvas_slideshow_limit));
                         }
                         importSlideshowImages(images, index + 1, editor);
                     }
@@ -4843,7 +5026,7 @@ public class AssistantActivity extends Activity {
                         pendingSlideshowImportRequest = null;
                         if (!slideshowTargetValid(editor)
                                 || generation != slideshowImportGeneration) return;
-                        showErrorAction(getString(canvasImportErrorString(error)));
+                        showErrorAction(uiString(canvasImportErrorString(error)));
                         importSlideshowImages(images, index + 1, editor);
                     }
                 });
@@ -4899,7 +5082,7 @@ public class AssistantActivity extends Activity {
         if (!isCanvasTargetValid(profile, item) || profile != selectedProfile) {
             return;
         }
-        showAction(getString(R.string.canvas_importing));
+        showAction(uiString(R.string.canvas_importing));
         pendingCanvasImportRequest = CanvasAssetStore.importAsync(this, uri,
                 new CanvasAssetStore.ImportCallback() {
                     @Override
@@ -4911,7 +5094,7 @@ public class AssistantActivity extends Activity {
                         }
                         if (!CanvasAnimationPolicy.canAssign(profile.safeWidgetLayout(), item,
                                 importedAsset.animated)) {
-                            showErrorAction(getString(R.string.canvas_animated_profile_limit));
+                            showErrorAction(uiString(R.string.canvas_animated_profile_limit));
                             return;
                         }
                         CanvasConfig draft = new CanvasConfig();
@@ -4929,7 +5112,7 @@ public class AssistantActivity extends Activity {
                     public void onError(CanvasAssetStore.ImportError error) {
                         pendingCanvasImportRequest = null;
                         if (selectedProfile == profile && !isFinishing() && !isDestroyed()) {
-                            showErrorAction(getString(canvasImportErrorString(error)));
+                            showErrorAction(uiString(canvasImportErrorString(error)));
                         }
                     }
                 });
@@ -4965,7 +5148,7 @@ public class AssistantActivity extends Activity {
             boolean returnHomeAfterSave) {
         if (!isCanvasTargetValid(profile, item) || selectedProfile != profile
                 || config == null || !config.hasAsset()) {
-            showErrorAction(getString(R.string.canvas_unavailable));
+            showErrorAction(uiString(R.string.canvas_unavailable));
             return;
         }
         final PanelOverlay[] overlayHolder = new PanelOverlay[1];
@@ -4990,7 +5173,7 @@ public class AssistantActivity extends Activity {
                             } else {
                                 rebuildContent();
                             }
-                            showAction(getString(initialFill
+                            showAction(uiString(initialFill
                                     ? R.string.canvas_saved_first_hint
                                     : R.string.canvas_composition_saved));
                         });
@@ -5042,13 +5225,13 @@ public class AssistantActivity extends Activity {
     private void showCanvasFullscreen(WidgetLayout.Item item, int slideIndex,
             int frameWidth, int frameHeight) {
         if (hasUnsavedWidgetLayout()) {
-            showErrorAction(getString(R.string.canvas_save_layout_first));
+            showErrorAction(uiString(R.string.canvas_save_layout_first));
             return;
         }
         WidgetLayout.Item targetItem = resolveCanvasProfileItem(item);
         if (targetItem == null || targetItem.canvasConfig == null
                 || !targetItem.canvasConfig.hasAsset()) {
-            showErrorAction(getString(R.string.canvas_unavailable));
+            showErrorAction(uiString(R.string.canvas_unavailable));
             return;
         }
         GameProfile profile = selectedProfile;
@@ -5105,7 +5288,7 @@ public class AssistantActivity extends Activity {
 
     private void showCanvasOptions(WidgetLayout.Item item, int frameWidth, int frameHeight) {
         if (hasUnsavedWidgetLayout()) {
-            showErrorAction(getString(R.string.canvas_save_layout_first));
+            showErrorAction(uiString(R.string.canvas_save_layout_first));
             return;
         }
         WidgetLayout.Item targetItem = resolveCanvasProfileItem(item);
@@ -5120,7 +5303,7 @@ public class AssistantActivity extends Activity {
                 ? HeimdallUi.cncFlush(this, HeimdallUi.RADIUS_PANEL)
                 : HeimdallUi.glassSurface(this, ThemeGlassColors.OVERLAY,
                         HeimdallUi.RADIUS_PANEL, 2));
-        TextView title = text(getString(R.string.canvas_options),
+        TextView title = text(uiString(R.string.canvas_options),
                 HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true);
         shell.addView(title, new LinearLayout.LayoutParams(-1, dp(38)));
 
@@ -5185,7 +5368,7 @@ public class AssistantActivity extends Activity {
     }
 
     private Button canvasOptionButton(int labelRes, Runnable action) {
-        return canvasOptionButton(getString(labelRes), action);
+        return canvasOptionButton(uiString(labelRes), action);
     }
 
     private Button canvasOptionButton(String label, Runnable action) {
@@ -5214,7 +5397,7 @@ public class AssistantActivity extends Activity {
         item.canvasConfig.normalize();
         ProfileStore.saveProfiles(this, profiles);
         rebuildContent();
-        showAction(getString(circular
+        showAction(uiString(circular
                 ? R.string.canvas_circle_enabled : R.string.canvas_rectangle_enabled));
     }
 
@@ -5225,16 +5408,16 @@ public class AssistantActivity extends Activity {
         item.canvasConfig.autoRotate = playing;
         ProfileStore.saveProfiles(this, profiles);
         rebuildContent();
-        showAction(getString(playing ? R.string.canvas_slideshow_started
+        showAction(uiString(playing ? R.string.canvas_slideshow_started
                 : R.string.canvas_slideshow_paused));
     }
 
     private void confirmRemoveCanvasImage(GameProfile profile, WidgetLayout.Item item) {
         canvasOverlayActive = true;
         updateCanvasPlayback();
-        PanelOverlay overlay = showSettingsDecisionPanel(getString(R.string.canvas_remove_image),
-                getString(R.string.canvas_remove_confirm), null, null,
-                getString(R.string.canvas_remove_image), () -> {
+        PanelOverlay overlay = showSettingsDecisionPanel(uiString(R.string.canvas_remove_image),
+                uiString(R.string.canvas_remove_confirm), null, null,
+                uiString(R.string.canvas_remove_image), () -> {
                     if (!isCanvasTargetValid(profile, item) || selectedProfile != profile) {
                         return;
                     }
@@ -5245,7 +5428,7 @@ public class AssistantActivity extends Activity {
                     item.canvasConfig = cleared;
                     ProfileStore.saveProfiles(this, profiles);
                     rebuildContent();
-                    showAction(getString(R.string.canvas_image_removed));
+                    showAction(uiString(R.string.canvas_image_removed));
                 }, () -> {
                     canvasOverlayActive = false;
                     updateCanvasPlayback();
@@ -5461,16 +5644,21 @@ public class AssistantActivity extends Activity {
         invalidateGuideTextCache();
         draftWidgetLayout = null;
         settingsTouchpadDraft = null;
-        settingsMagnifierDraft = null;
-        settingsMagnifierItemId = null;
-        settingsMagnifierDirtyMask = 0;
+        clearPortalSettings();
         translationEditorDraft = null;
         settingsTranslationProviderDraft = null;
+        settingsGuideAiDraft = null;
+        settingsProfileView = PROFILE_OVERVIEW;
         settingsGameContextBindingDraft = null;
         settingsProfilePackageDraft = null;
-        settingsThemeDraft = null;
-        settingsMacroMappingProtectionInput = null;
-        settingsMacroMappingProtectionDraft = null;
+        clearAppearanceDrafts();
+        settingsMacroDraft = null;
+        macroSettingsView = null;
+        guideAskSession = new GuideAskSession();
+        guideLibraryVisible = false;
+        lastGuideRead = null;
+        guideArchiveTabVisible = false;
+        pendingGuideAskSource = null;
         viewingGuideInline = null;
         editingGuideInline = null;
         editingGuideTypeInline = null;
@@ -5606,7 +5794,7 @@ public class AssistantActivity extends Activity {
     private void renderSelectedProfile() {
         if (profileTitle != null) {
         setTextIfChanged(profileTitle,
-                getString(R.string.profile_title_dropdown, selectedProfile.name));
+                uiString(R.string.profile_title_dropdown, selectedProfile.name));
         }
         if (profileIconView != null) {
             profileIconView.setProfile(selectedProfile);
@@ -5621,15 +5809,17 @@ public class AssistantActivity extends Activity {
 
         selectedProfile.setMacroCount(selectedProfile.macroCount);
         selectedProfile.normalizeLayout();
+        boolean preview = hasUnsavedWidgetLayout();
         for (MacroGridBinding binding : macroGrids) {
-            renderMacroBinding(binding);
+            renderMacroBinding(binding, preview);
         }
     }
 
-    private void renderMacroBinding(MacroGridBinding binding) {
+    private void renderMacroBinding(MacroGridBinding binding, boolean preview) {
         WidgetLayout.Item item = binding.item;
-        ensureMacroCapacity(item.macroStart + item.macroCount);
-        int total = Math.max(1, Math.min(item.macroCount, selectedProfile.macros.size() - item.macroStart));
+        if (!preview) ensureMacroCapacity(item.macroStart + item.macroCount);
+        int total = preview ? item.macroCount
+                : Math.max(1, Math.min(item.macroCount, selectedProfile.macros.size() - item.macroStart));
         int columns = Math.min(item.macroColumns, Math.max(1, total));
         int rowsNeeded = (int) Math.ceil(total / (float) columns);
         int rows = item.macroRows <= 0 ? rowsNeeded : Math.max(rowsNeeded, item.macroRows);
@@ -5653,7 +5843,7 @@ public class AssistantActivity extends Activity {
         }
     }
 
-    private int macroIndexForCell(WidgetLayout.Item item, int row, int col, int rows, int columns) {
+    int macroIndexForCell(WidgetLayout.Item item, int row, int col, int rows, int columns) {
         if (item.macroRightHandPriority) {
             return (columns - 1 - col) * rows + row;
         }
@@ -5661,7 +5851,9 @@ public class AssistantActivity extends Activity {
     }
 
     private void addMacroButtonToLine(LinearLayout line, int macroIndex, boolean iconOnly) {
-        Button button = macroButton(selectedProfile.macros.get(macroIndex), macroIndex, iconOnly);
+        Macro macro = macroIndex < selectedProfile.macros.size() ? selectedProfile.macros.get(macroIndex)
+                : new Macro("Macro " + (macroIndex + 1), ProfileStore.steps("wait:80ms"));
+        Button button = macroButton(macro, macroIndex, iconOnly);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
         params.setMargins(dp(5), dp(5), dp(5), dp(5));
         line.addView(button, params);
@@ -5762,7 +5954,7 @@ public class AssistantActivity extends Activity {
         InputBridge.MacroDispatchResult result = InputBridge.dispatch(
                 this, macro, isEnhancedTouchModeActive(),
                 shouldProtectThorMappingFromControllerMacros(), callback);
-        if (result == InputBridge.MacroDispatchResult.STARTED && macro.loopMaxSeconds > 0) {
+        if (result == InputBridge.MacroDispatchResult.STARTED && macro.isLoopEnabled()) {
             button.setMacroLoopRunning(true);
         }
         int statusRes;
@@ -5786,7 +5978,7 @@ public class AssistantActivity extends Activity {
                 return;
         }
         if (statusText != null) {
-            statusText.setText(getString(statusRes, macro.label));
+            statusText.setText(uiString(statusRes, macro.label));
         }
     }
 
@@ -5806,21 +5998,29 @@ public class AssistantActivity extends Activity {
         if (statusText == null || selectedProfile == null) {
             return;
         }
-        setTextIfChanged(statusText, getString(R.string.main_status_summary,
-                InputBridge.isReady(this) ? getString(R.string.common_ready)
-                        : getString(R.string.input_not_enabled),
+        setTextIfChanged(statusText, uiString(R.string.main_status_summary,
+                InputBridge.isReady(this) ? uiString(R.string.common_ready)
+                        : uiString(R.string.input_not_enabled),
                 displayGameName(), selectedProfile.mapMarkers.size(),
                 selectedProfile.guides.size()));
     }
 
     private String displayGameName() {
         String value = selectedProfile == null || selectedProfile.name == null ? "" : selectedProfile.name.trim();
-        return value.length() == 0 ? getString(R.string.common_unnamed_profile) : value;
+        return value.length() == 0 ? uiString(R.string.common_unnamed_profile) : value;
     }
 
     private void showMacroPicker() {
+        showMacroPicker(null, true);
+    }
+
+    private void showMacroPicker(WidgetLayout.Item group, boolean allMacros) {
         selectedProfile.setMacroCount(selectedProfile.macroCount);
         int count = Math.min(selectedProfile.macroCount, selectedProfile.macros.size());
+        int first = group == null || allMacros ? 0 : Math.min(count, group.macroStart);
+        int end = group == null || allMacros ? count : Math.min(count, first + group.macroCount);
+        GameProfile pickerProfile = selectedProfile;
+        final PanelOverlay[] overlayHolder = new PanelOverlay[1];
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setBackground(HeimdallUi.isFreyaFamily(this)
@@ -5833,16 +6033,28 @@ public class AssistantActivity extends Activity {
         header.setPadding(dp(16), dp(6), dp(16), dp(4));
         shell.addView(header, new LinearLayout.LayoutParams(-1, dp(66)));
 
-        TextView title = text(getString(R.string.macro_picker_title),
+        TextView title = text(uiString(R.string.macro_picker_title),
                 HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true);
         header.addView(title, new LinearLayout.LayoutParams(-1, dp(30)));
-        TextView subtitle = text(getString(R.string.macro_picker_subtitle,
+        TextView subtitle = text(uiString(R.string.macro_picker_subtitle,
                         nonEmpty(selectedProfile.name,
-                                getString(R.string.common_profile_fallback)),
-                        getResources().getQuantityString(R.plurals.macro_count,
-                                count, count)),
+                                uiString(R.string.common_profile_fallback)),
+                        uiQuantity(R.plurals.macro_count,
+                                end - first, end - first)),
                 11, MUTED, false);
         header.addView(subtitle, new LinearLayout.LayoutParams(-1, dp(22)));
+
+        if (group != null) {
+            LinearLayout filters = settingsActionRow(shell);
+            addMacroPickerFilter(filters, R.string.macro_settings_picker_module, !allMacros, () ->
+                    dismissPanelAnimated(overlayHolder[0], () -> {
+                        if (isShowingMacroSettings(pickerProfile)) showMacroPicker(group, false);
+                    }));
+            addMacroPickerFilter(filters, R.string.macro_settings_picker_all, allMacros, () ->
+                    dismissPanelAnimated(overlayHolder[0], () -> {
+                        if (isShowingMacroSettings(pickerProfile)) showMacroPicker(group, true);
+                    }));
+        }
 
         View headerDivider = new View(this);
         headerDivider.setBackgroundColor(HeimdallUi.componentColors(this).structuralDivider);
@@ -5857,8 +6069,8 @@ public class AssistantActivity extends Activity {
         scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        final PanelOverlay[] overlayHolder = new PanelOverlay[1];
-        for (int rowStart = 0; rowStart < count; rowStart += 2) {
+
+        for (int rowStart = first; rowStart < end; rowStart += 2) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             list.addView(row, new LinearLayout.LayoutParams(-1, dp(74)));
@@ -5867,7 +6079,7 @@ public class AssistantActivity extends Activity {
                 LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(0, dp(66), 1);
                 cardParams.setMargins(column == 0 ? 0 : dp(4), dp(4),
                         column == 0 ? dp(4) : 0, dp(4));
-                if (index >= count) {
+                if (index >= end) {
                     row.addView(new View(this), cardParams);
                     continue;
                 }
@@ -5891,8 +6103,8 @@ public class AssistantActivity extends Activity {
             }
         }
 
-        if (count == 0) {
-            TextView empty = text(getString(R.string.macro_picker_empty),
+        if (first == end) {
+            TextView empty = text(uiString(R.string.macro_picker_empty),
                     13, MUTED, false);
             empty.setGravity(Gravity.CENTER);
             list.addView(empty, new LinearLayout.LayoutParams(-1, dp(72)));
@@ -5905,7 +6117,7 @@ public class AssistantActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(dp(12), dp(4), dp(12), dp(4));
         shell.addView(actions, new LinearLayout.LayoutParams(-1, dp(58)));
-        actions.addView(editorButton(getString(R.string.common_close), () -> {
+        actions.addView(editorButton(uiString(R.string.common_close), () -> {
             if (overlayHolder[0] != null) {
                 dismissPanelAnimated(overlayHolder[0]);
             }
@@ -5944,7 +6156,7 @@ public class AssistantActivity extends Activity {
         labelsParams.setMargins(dp(7), 0, dp(6), 0);
         card.addView(labels, labelsParams);
 
-        String label = nonEmpty(macro.label, getString(R.string.common_macro_fallback));
+        String label = nonEmpty(macro.label, uiString(R.string.common_macro_fallback));
         TextView name = text(label, 13, TEXT, true);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -5953,12 +6165,12 @@ public class AssistantActivity extends Activity {
         int stepCount = macro.steps == null ? 0 : macro.steps.size();
         String role = macro.normalizedRole();
         String roleLabel = Macro.ROLE_PRIMARY.equals(role)
-                ? getString(R.string.macro_role_high)
+                ? uiString(R.string.macro_role_high)
                 : (Macro.ROLE_UTILITY.equals(role)
-                        ? getString(R.string.macro_role_low)
-                        : getString(R.string.macro_role_medium));
-        TextView meta = text(getString(R.string.macro_picker_card_meta, index + 1,
-                        getResources().getQuantityString(R.plurals.step_count,
+                        ? uiString(R.string.macro_role_low)
+                        : uiString(R.string.macro_role_medium));
+        TextView meta = text(uiString(R.string.macro_picker_card_meta, index + 1,
+                        uiQuantity(R.plurals.step_count,
                                 stepCount, stepCount), roleLabel),
                 10, MUTED, false);
         meta.setSingleLine(true);
@@ -5971,19 +6183,19 @@ public class AssistantActivity extends Activity {
         card.addView(cardActions, new LinearLayout.LayoutParams(dp(104), -1));
 
         ImageButton edit = iconButton(R.drawable.ic_edit,
-                getString(R.string.macro_picker_edit_short), false, editAction);
+                uiString(R.string.macro_picker_edit_short), false, editAction);
         LinearLayout.LayoutParams editParams =
                 new LinearLayout.LayoutParams(dp(48), dp(48));
         editParams.setMargins(0, 0, dp(4), 0);
         cardActions.addView(edit, editParams);
 
         ImageButton clone = iconButton(R.drawable.ic_copy,
-                getString(R.string.macro_picker_clone), false, cloneAction);
+                uiString(R.string.macro_picker_clone), false, cloneAction);
         LinearLayout.LayoutParams cloneParams =
                 new LinearLayout.LayoutParams(dp(48), dp(48));
         cardActions.addView(clone, cloneParams);
-        card.setContentDescription(getString(R.string.macro_edit_content_description,
-                label, getResources().getQuantityString(R.plurals.step_count,
+        card.setContentDescription(uiString(R.string.macro_edit_content_description,
+                label, uiQuantity(R.plurals.step_count,
                         stepCount, stepCount), roleLabel));
         return card;
     }
@@ -5992,7 +6204,7 @@ public class AssistantActivity extends Activity {
         if (selectedProfile == null || source == null
                 || sourceIndex < 0 || sourceIndex >= selectedProfile.macros.size()
                 || selectedProfile.macros.get(sourceIndex) != source) {
-            showErrorAction(getString(R.string.macro_clone_source_unavailable));
+            showErrorAction(uiString(R.string.macro_clone_source_unavailable));
             return;
         }
         selectedProfile.setMacroCount(selectedProfile.macroCount);
@@ -6009,12 +6221,12 @@ public class AssistantActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(16), dp(6), dp(16), dp(4));
         shell.addView(header, new LinearLayout.LayoutParams(-1, dp(72)));
-        header.addView(text(getString(R.string.macro_clone_target_title),
+        header.addView(text(uiString(R.string.macro_clone_target_title),
                 HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true),
                 new LinearLayout.LayoutParams(-1, dp(30)));
-        header.addView(text(getString(R.string.macro_clone_target_subtitle,
+        header.addView(text(uiString(R.string.macro_clone_target_subtitle,
                         sourceIndex + 1,
-                        nonEmpty(source.label, getString(R.string.common_macro_fallback))),
+                        nonEmpty(source.label, uiString(R.string.common_macro_fallback))),
                 11, MUTED, false), new LinearLayout.LayoutParams(-1, dp(24)));
 
         View headerDivider = new View(this);
@@ -6040,11 +6252,11 @@ public class AssistantActivity extends Activity {
             Macro target = selectedProfile.macros.get(targetIndex);
             int destination = targetIndex;
             String targetLabel = nonEmpty(target.label,
-                    getString(R.string.common_macro_fallback));
+                    uiString(R.string.common_macro_fallback));
             Button targetButton = settingsMenuButton(
-                    getString(R.string.macro_clone_target_button,
+                    uiString(R.string.macro_clone_target_button,
                             destination + 1, targetLabel),
-                    getResources().getQuantityString(R.plurals.step_count,
+                    uiQuantity(R.plurals.step_count,
                             target.steps.size(), target.steps.size()),
                     () -> confirmMacroClone(source, sourceIndex,
                             target, destination, holder));
@@ -6054,7 +6266,7 @@ public class AssistantActivity extends Activity {
             list.addView(targetButton, targetParams);
         }
         if (targetCount == 0) {
-            TextView empty = text(getString(R.string.macro_clone_no_target),
+            TextView empty = text(uiString(R.string.macro_clone_no_target),
                     13, MUTED, false);
             empty.setGravity(Gravity.CENTER);
             list.addView(empty, new LinearLayout.LayoutParams(-1, dp(82)));
@@ -6067,7 +6279,7 @@ public class AssistantActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(dp(12), dp(4), dp(12), dp(4));
         shell.addView(actions, new LinearLayout.LayoutParams(-1, dp(58)));
-        actions.addView(editorButton(getString(R.string.common_cancel), () -> {
+        actions.addView(editorButton(uiString(R.string.common_cancel), () -> {
             if (holder[0] != null) {
                 dismissPanelAnimated(holder[0]);
             }
@@ -6081,13 +6293,13 @@ public class AssistantActivity extends Activity {
 
     private void confirmMacroClone(Macro source, int sourceIndex,
             Macro target, int targetIndex, PanelOverlay[] targetPickerHolder) {
-        String sourceLabel = nonEmpty(source.label, getString(R.string.common_macro_fallback));
-        String targetLabel = nonEmpty(target.label, getString(R.string.common_macro_fallback));
-        showSettingsDecisionPanel(getString(R.string.macro_clone_confirm_title),
-                getString(R.string.macro_clone_confirm_message,
+        String sourceLabel = nonEmpty(source.label, uiString(R.string.common_macro_fallback));
+        String targetLabel = nonEmpty(target.label, uiString(R.string.common_macro_fallback));
+        showSettingsDecisionPanel(uiString(R.string.macro_clone_confirm_title),
+                uiString(R.string.macro_clone_confirm_message,
                         sourceIndex + 1, sourceLabel, targetIndex + 1, targetLabel),
                 null, null,
-                getString(R.string.macro_clone_confirm_action), () -> {
+                uiString(R.string.macro_clone_confirm_action), () -> {
                     Runnable clone = () -> cloneMacroOver(
                             source, sourceIndex, target, targetIndex);
                     if (targetPickerHolder != null && targetPickerHolder[0] != null) {
@@ -6101,7 +6313,7 @@ public class AssistantActivity extends Activity {
     private void cloneMacroOver(Macro source, int sourceIndex,
             Macro target, int targetIndex) {
         if (InputBridge.hasActiveMacroDispatch()) {
-            showErrorAction(getString(R.string.macro_clone_active_blocked));
+            showErrorAction(uiString(R.string.macro_clone_active_blocked));
             return;
         }
         if (selectedProfile == null || source == null || target == null
@@ -6110,20 +6322,20 @@ public class AssistantActivity extends Activity {
                 || selectedProfile.macros.get(sourceIndex) != source
                 || selectedProfile.macros.get(targetIndex) != target
                 || source == target) {
-            showErrorAction(getString(R.string.macro_clone_source_unavailable));
+            showErrorAction(uiString(R.string.macro_clone_source_unavailable));
             return;
         }
         target.overwriteFrom(source);
         ProfileStore.saveProfiles(this, profiles);
         renderSelectedProfile();
-        showAction(getString(R.string.macro_clone_complete,
+        showAction(uiString(R.string.macro_clone_complete,
                 sourceIndex + 1, targetIndex + 1));
         showMacroPicker();
     }
 
     private void showProfileQuickPicker() {
         if (hasUnsavedWidgetLayout()) {
-            showErrorAction(getString(R.string.grid_draft_resolve_before_profile_switch));
+            showErrorAction(uiString(R.string.grid_draft_resolve_before_profile_switch));
             return;
         }
         final PanelOverlay[] holder = new PanelOverlay[1];
@@ -6134,7 +6346,7 @@ public class AssistantActivity extends Activity {
                 ? HeimdallUi.surfacePanel(this, HeimdallUi.RADIUS_PANEL)
                 : HeimdallUi.glassSurface(this, ThemeGlassColors.OVERLAY, 14, 2));
 
-        TextView title = text(getString(R.string.profile_quick_switch_title),
+        TextView title = text(uiString(R.string.profile_quick_switch_title),
                 HeimdallUi.TYPE_PAGE_TITLE, TEXT, true);
         panel.addView(title, new LinearLayout.LayoutParams(-1, dp(32)));
 
@@ -6153,9 +6365,9 @@ public class AssistantActivity extends Activity {
         currentIcon.setProfile(selectedProfile);
         current.addView(currentIcon, new LinearLayout.LayoutParams(dp(34), dp(34)));
 
-        TextView currentText = text(getString(R.string.profile_current_name,
+        TextView currentText = text(uiString(R.string.profile_current_name,
                         nonEmpty(selectedProfile.name,
-                                getString(R.string.common_profile_fallback))),
+                                uiString(R.string.common_profile_fallback))),
                 12, TEXT, true);
         currentText.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
         currentText.setSingleLine(true);
@@ -6164,7 +6376,7 @@ public class AssistantActivity extends Activity {
         currentTextParams.setMargins(dp(8), 0, dp(4), 0);
         current.addView(currentText, currentTextParams);
 
-        Button changeIcon = compactButton(getString(R.string.profile_change_icon), () -> {
+        Button changeIcon = compactButton(uiString(R.string.profile_change_icon), () -> {
             if (holder[0] != null) {
                 dismissPanelAnimated(holder[0], this::chooseProfileIcon);
             } else {
@@ -6177,7 +6389,7 @@ public class AssistantActivity extends Activity {
         changeIconParams.setMargins(dp(3), 0, dp(3), 0);
         current.addView(changeIcon, changeIconParams);
 
-        Button resetIcon = compactButton(getString(R.string.profile_default_icon), () -> {
+        Button resetIcon = compactButton(uiString(R.string.profile_default_icon), () -> {
             Runnable reset = () -> {
                 selectedProfile.iconUri = "";
                 ProfileStore.saveProfiles(this, profiles);
@@ -6215,7 +6427,7 @@ public class AssistantActivity extends Activity {
             desktopIcon.setColorFilter(HeimdallUi.accent(this));
             desktopShortcut.addView(desktopIcon,
                     new LinearLayout.LayoutParams(dp(26), dp(26)));
-            TextView desktopLabel = text(getString(R.string.profile_return_to_desktop,
+            TextView desktopLabel = text(uiString(R.string.profile_return_to_desktop,
                     profiles.get(desktopIndex).name), 13, TEXT, true);
             desktopLabel.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
             desktopLabel.setSingleLine(true);
@@ -6259,11 +6471,11 @@ public class AssistantActivity extends Activity {
                 if (holder[0] != null) {
                     dismissPanelAnimated(holder[0], () -> {
                         selectProfile(index);
-                        showAction(getString(R.string.profile_switched, selectedProfile.name));
+                        showAction(uiString(R.string.profile_switched, selectedProfile.name));
                     });
                 } else {
                     selectProfile(index);
-                    showAction(getString(R.string.profile_switched, selectedProfile.name));
+                    showAction(uiString(R.string.profile_switched, selectedProfile.name));
                 }
             });
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, dp(52));
@@ -6284,14 +6496,14 @@ public class AssistantActivity extends Activity {
             row.addView(detail, detailParams);
 
             if (selected) {
-                TextView currentBadge = text(getString(R.string.common_current), 10,
+                TextView currentBadge = text(uiString(R.string.common_current), 10,
                         HeimdallUi.accent(this), true);
                 currentBadge.setGravity(Gravity.CENTER);
                 row.addView(currentBadge, new LinearLayout.LayoutParams(dp(42), -1));
             }
         }
 
-        Button close = editorButton(getString(R.string.common_close), () -> {
+        Button close = editorButton(uiString(R.string.common_close), () -> {
             if (holder[0] != null) {
                 dismissPanelAnimated(holder[0]);
             }
@@ -6319,7 +6531,7 @@ public class AssistantActivity extends Activity {
             startActivityForResult(intent, REQUEST_PROFILE_ICON);
         } catch (Exception ex) {
             pendingProfileIconIndex = -1;
-            showErrorAction(getString(R.string.error_open_image_picker));
+            showErrorAction(uiString(R.string.error_open_image_picker));
         }
     }
 
@@ -6449,10 +6661,26 @@ public class AssistantActivity extends Activity {
         if (activeScreen != SCREEN_SETTINGS) {
             return;
         }
+        if (pendingMagnifierRegionUsesSettingsDraft) return;
+        if (returnToPortalFromConnection && activeSettingsSection == SETTINGS_INPUT) {
+            openSettingsSection(SETTINGS_MAGNIFIER);
+            return;
+        }
+        if (confirmDiscardMacroSettings(this::closeSettingsPanel)
+                || confirmDiscardAppearanceSettings(this::closeSettingsPanel)
+                || confirmDiscardPortalSettings(this::closeSettingsPanel)) return;
+        clearPortalSettings();
+        clearAppearanceDrafts();
+        showInputDiagnostics = false;
+        settingsMacroDraft = null;
+        macroSettingsView = null;
+        clearAppSwitchDrafts();
         if (activeSettingsSection == SETTINGS_PROFILE) {
             settingsProfilePackageDraft = null;
             settingsProfileAppStatus = null;
+            settingsProfileView = PROFILE_OVERVIEW;
         }
+        settingsAiEditorVisible = false;
         if (!shouldAnimateUi() || contentHost == null || currentContentPage == null
                 || bottomDock == null) {
             activeScreen = SCREEN_MAIN;
@@ -6558,7 +6786,7 @@ public class AssistantActivity extends Activity {
         int message = touchpadSettings.virtualMouseGesturesEnabled
                 ? R.string.virtual_mouse_entry_hint
                 : R.string.virtual_mouse_movement_only_entry_hint;
-        Toast.makeText(this, getString(message),
+        Toast.makeText(this, uiString(message),
                 Toast.LENGTH_LONG).show();
     }
 
@@ -6573,51 +6801,63 @@ public class AssistantActivity extends Activity {
     }
 
     private void openSettingsSection(int section) {
+        openSettingsSection(section, false);
+    }
+
+    private void openSettingsSection(int section, boolean portalConnection) {
+        if (activeSettingsSection != section && pendingMagnifierRegionUsesSettingsDraft) return;
+        if (activeSettingsSection != section
+                && section != SETTINGS_MAGNIFIER && !portalConnection
+                && confirmDiscardPortalSettings(() -> openSettingsSection(section))) return;
+        if (activeSettingsSection != section
+                && (confirmDiscardMacroSettings(() -> openSettingsSection(section))
+                    || confirmDiscardAppearanceSettings(() -> openSettingsSection(section)))) return;
+        if (activeSettingsSection != section && activeSettingsSection == SETTINGS_APPEARANCE) {
+            clearAppearanceDrafts();
+        }
         activeScreen = SCREEN_SETTINGS;
         updateGameFocusProtection();
         if (activeSettingsSection != section) {
             settingsContentScroll = null;
             settingsContentScrollY = 0;
+            showInputDiagnostics = false;
+            clearAppSwitchDrafts();
         }
         if (activeSettingsSection != section && activeSettingsSection == SETTINGS_TOUCHPAD) {
             settingsTouchpadDraft = null;
         }
-        if (activeSettingsSection != section && activeSettingsSection == SETTINGS_MAGNIFIER) {
-            settingsMagnifierDraft = null;
-            settingsMagnifierItemId = null;
-            settingsMagnifierDirtyMask = 0;
+        if (activeSettingsSection != section) {
+            if (section != SETTINGS_MAGNIFIER && !portalConnection) clearPortalSettings();
+            returnToPortalFromConnection = portalConnection;
         }
         if (activeSettingsSection != section && activeSettingsSection == SETTINGS_TRANSLATION) {
             settingsTranslationProviderDraft = null;
+            settingsGuideAiDraft = null;
+            settingsAiEditorVisible = false;
         }
         if (activeSettingsSection != section && activeSettingsSection == SETTINGS_MACRO) {
-            settingsMacroMappingProtectionInput = null;
-            settingsMacroMappingProtectionDraft = null;
+            settingsMacroDraft = null;
+            macroSettingsView = null;
         }
         if (activeSettingsSection != section && activeSettingsSection == SETTINGS_PROFILE) {
             settingsProfilePackageDraft = null;
             settingsProfileAppStatus = null;
+            settingsProfileView = PROFILE_OVERVIEW;
         }
         activeSettingsSection = section;
         if (section == SETTINGS_TOUCHPAD) {
             ensureSettingsTouchpadDraft();
         }
-        if (section == SETTINGS_MAGNIFIER) {
-            ensureSettingsMagnifierDraft();
-        }
         if (section == SETTINGS_TRANSLATION) {
             ensureSettingsTranslationProviderDraft();
         }
-        if (section == SETTINGS_MACRO && settingsMacroMappingProtectionDraft == null) {
-            settingsMacroMappingProtectionDraft =
-                    selectedProfile.protectThorMappingDuringEnhancedTouch;
-        }
-        if (section == SETTINGS_APPEARANCE) {
-            settingsThemeDraft = HeimdallUi.theme(this);
-            settingsPerformanceCompatibilityDraft =
-                    ThorPerformanceCompatibility.isEnabled(this);
-        }
         rebuildContent();
+    }
+
+    private void clearAppSwitchDrafts() {
+        settingsAutoSwitchDraft = null;
+        settingsJoystickLightingDraft = null;
+        settingsJoystickBrightnessDraft = null;
     }
 
     private View createSettingsHomePanel() {
@@ -6635,34 +6875,45 @@ public class AssistantActivity extends Activity {
         LinearLayout rail = new LinearLayout(this);
         rail.setOrientation(LinearLayout.VERTICAL);
         rail.setPadding(0, 0, dp(8), 0);
-        shell.addView(rail, new LinearLayout.LayoutParams(dp(214), -1));
+        shell.addView(rail, new LinearLayout.LayoutParams(dp(148), -1));
 
+        ScrollView navScroll = new ScrollView(this);
+        navScroll.setVerticalScrollBarEnabled(false);
+        rail.addView(navScroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.VERTICAL);
-        rail.addView(nav, new LinearLayout.LayoutParams(-1, 0, 1));
+        navScroll.addView(nav, new ScrollView.LayoutParams(-1, -2));
 
-        nav.addView(settingsCategoryButton(getString(R.string.settings_category_getting_started),
-                R.drawable.ic_heimdall_header_mark_blue, SETTINGS_GETTING_STARTED));
-        nav.addView(settingsCategoryButton(getString(R.string.settings_category_profile_center),
+        addSettingsNavGroup(nav, R.string.settings_group_current_profile);
+        nav.addView(settingsCategoryButton(uiString(R.string.settings_category_profile_center),
                 R.drawable.ic_profile, SETTINGS_PROFILE));
-        nav.addView(settingsCategoryButton(getString(R.string.settings_category_main),
+        nav.addView(settingsCategoryButton(uiString(R.string.settings_category_main),
                 R.drawable.ic_overview, SETTINGS_LAYOUT));
-        nav.addView(settingsCategoryButton(getString(R.string.settings_category_controls),
+        nav.addView(settingsCategoryButton(uiString(R.string.settings_category_controls),
                 R.drawable.ic_touchpad, SETTINGS_TOUCHPAD));
-        nav.addView(settingsCategoryButton(getString(R.string.settings_category_macros),
+        nav.addView(settingsCategoryButton(uiString(R.string.settings_category_macros),
                 R.drawable.ic_macro, SETTINGS_MACRO));
-        nav.addView(settingsCategoryButton(getString(R.string.settings_category_magnifier),
+        nav.addView(settingsCategoryButton(uiString(R.string.settings_category_magnifier),
                 R.drawable.ic_fullscreen, SETTINGS_MAGNIFIER));
-        nav.addView(settingsCategoryButton(getString(R.string.settings_category_translation),
+
+        addSettingsNavGroup(nav, R.string.settings_group_app);
+        nav.addView(settingsCategoryButton(uiString(R.string.ai_service_title),
                 R.drawable.ic_guide, SETTINGS_TRANSLATION));
-        nav.addView(settingsCategoryButton(getString(R.string.settings_category_appearance),
+        nav.addView(settingsCategoryButton(uiString(R.string.settings_category_appearance),
                 R.drawable.ic_settings, SETTINGS_APPEARANCE));
-        nav.addView(settingsCategoryButton(getString(R.string.settings_category_connection),
+        nav.addView(settingsCategoryButton(uiString(R.string.settings_category_connection),
                 R.drawable.ic_bridge, SETTINGS_INPUT));
-        nav.addView(settingsCategoryButton(getString(R.string.settings_category_diagnostics),
+
+        addSettingsNavGroup(nav, R.string.settings_group_help);
+        nav.addView(settingsCategoryButton(uiString(R.string.settings_category_getting_started),
+                R.drawable.ic_heimdall_header_mark_blue, SETTINGS_GETTING_STARTED));
+        nav.addView(settingsCategoryButton(uiString(R.string.settings_category_diagnostics),
                 R.drawable.ic_guide, SETTINGS_DIAGNOSTICS));
-        nav.addView(settingsCategoryButton(getString(R.string.settings_category_about),
+        nav.addView(settingsCategoryButton(uiString(R.string.settings_category_about),
                 R.drawable.ic_heimdall_header_mark_blue, SETTINGS_ABOUT));
+        int navScrollY = settingsNavScrollY;
+        navScroll.post(() -> navScroll.scrollTo(0, navScrollY));
+        navScroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> settingsNavScrollY = y);
 
         LinearLayout exitSection = new LinearLayout(this);
         exitSection.setOrientation(LinearLayout.VERTICAL);
@@ -6686,6 +6937,63 @@ public class AssistantActivity extends Activity {
         rightColumn.setOrientation(LinearLayout.VERTICAL);
         shell.addView(rightColumn, new LinearLayout.LayoutParams(0, -1, 1));
 
+        if (activeSettingsSection == SETTINGS_LAYOUT) {
+            GameProfile profile = selectedProfile;
+            settingsContentContainer = null;
+            settingsContentScroll = null;
+            rightColumn.addView(new HomeLayoutSettingsView(this,
+                    nonEmpty(profile.name, uiString(R.string.common_profile_fallback)),
+                    profile.safeWidgetLayout().copy(), hasUnsavedWidgetLayout(),
+                    this::closeSettingsPanel, () -> openHomeLayoutEditor(profile, null),
+                    layout -> useHomeLayoutScheme(profile, layout)),
+                    new LinearLayout.LayoutParams(-1, -1));
+            return panel;
+        }
+        if (activeSettingsSection == SETTINGS_MACRO) {
+            GameProfile profile = selectedProfile;
+            if (settingsMacroDraft == null || !settingsMacroDraft.belongsTo(profile)) {
+                settingsMacroDraft = new MacroSettingsDraft(profile);
+            }
+            settingsContentContainer = null;
+            settingsContentScroll = null;
+            macroSettingsView = new MacroModuleSettingsView(this, profile, settingsMacroDraft,
+                    this::closeSettingsPanel, () -> openLayoutFromMacroSettings(profile),
+                    () -> showMacroSettingsProtection(profile),
+                    itemId -> openMacroSettingsPicker(profile, itemId),
+                    () -> saveMacroSettings(profile));
+            rightColumn.addView(macroSettingsView, new LinearLayout.LayoutParams(-1, -1));
+            return panel;
+        }
+
+        if (activeSettingsSection == SETTINGS_APPEARANCE) {
+            settingsContentContainer = null;
+            settingsContentScroll = null;
+            settingsAppearanceView = new AppearanceSettingsView(this, tab -> {
+                if (settingsAppearanceTab == tab) return;
+                settingsAppearanceTab = tab;
+                renderAppearanceSettings();
+            }, () -> showThemeEditor(null), this::closeSettingsPanel,
+                    this::resetActiveSettingsSection, this::saveActiveSettingsSection);
+            rightColumn.addView(settingsAppearanceView, new LinearLayout.LayoutParams(-1, -1));
+            renderAppearanceSettings();
+            return panel;
+        }
+        settingsAppearanceView = null;
+
+        if (activeSettingsSection == SETTINGS_MAGNIFIER) {
+            settingsContentContainer = null;
+            settingsContentScroll = null;
+            portalSettingsView = new PortalSettingsView(this, selectedProfile,
+                    ensurePortalSettingsDraft(), this::closeSettingsPanel, this::openLayoutFromPortalSettings,
+                    () -> openSettingsSection(SETTINGS_INPUT, true),
+                    item -> startMagnifierRegionCapture(item, magnifierRegionSelectionAspectRatio(item), true),
+                    this::stopMagnifierProjection, this::savePortalSettings);
+            rightColumn.addView(portalSettingsView, new LinearLayout.LayoutParams(-1, -1));
+            refreshPortalSettings();
+            return panel;
+        }
+        portalSettingsView = null;
+
         FrameLayout contentFrame = new FrameLayout(this);
         contentFrame.setBackground(HeimdallUi.settingsContentPanel(this, 12));
         rightColumn.addView(contentFrame, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -6695,16 +7003,26 @@ public class AssistantActivity extends Activity {
         contentScroll.setFillViewport(true);
         contentScroll.setClipToPadding(true);
         contentScroll.setBackgroundColor(Color.TRANSPARENT);
-        int contentFrameInset = HeimdallUi.isFreyaFamily(this) ? dp(2) : dp(1);
-        FrameLayout.LayoutParams contentScrollParams = new FrameLayout.LayoutParams(-1, -1);
-        contentScrollParams.setMargins(contentFrameInset, contentFrameInset,
-                contentFrameInset, contentFrameInset);
-        contentFrame.addView(contentScroll, contentScrollParams);
+        boolean tuningControls = activeSettingsSection == SETTINGS_TOUCHPAD;
+        if (tuningControls) {
+            touchpadSettingsController.attachPanel(contentFrame, contentScroll,
+                    nonEmpty(selectedProfile.name, uiString(R.string.common_profile_fallback)));
+        } else {
+            int contentFrameInset = HeimdallUi.isFreyaFamily(this) ? dp(2) : dp(1);
+            FrameLayout.LayoutParams contentScrollParams = new FrameLayout.LayoutParams(-1, -1);
+            contentScrollParams.setMargins(contentFrameInset, contentFrameInset,
+                    contentFrameInset, contentFrameInset);
+            contentFrame.addView(contentScroll, contentScrollParams);
+        }
 
         LinearLayout content = new LinearLayout(this);
         settingsContentContainer = content;
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(12), dp(16), dp(12));
+        if (tuningControls) {
+            content.setPadding(dp(10), 0, dp(3), dp(6));
+        } else {
+            content.setPadding(dp(16), dp(12), dp(16), dp(12));
+        }
         contentScroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         populateSettingsContent(content);
 
@@ -6715,44 +7033,60 @@ public class AssistantActivity extends Activity {
         footerParams.setMargins(0, dp(6), 0, 0);
         rightColumn.addView(footer, footerParams);
 
-        footer.addView(settingsFooterButton(getString(R.string.common_back),
-                this::closeSettingsPanel, false, true));
+        Button back = settingsFooterButton(uiString(R.string.common_back),
+                this::closeSettingsPanel, false, true);
+        if (activeSettingsSection == SETTINGS_INPUT) {
+            footer.setGravity(Gravity.END);
+            LinearLayout.LayoutParams backParams = (LinearLayout.LayoutParams) back.getLayoutParams();
+            backParams.width = dp(78);
+            backParams.weight = 0f;
+            footer.addView(back);
+            return panel;
+        }
+        footer.addView(back);
         boolean canReset = activeSettingsSection != SETTINGS_PROFILE
                 && activeSettingsSection != SETTINGS_DIAGNOSTICS
                 && activeSettingsSection != SETTINGS_INPUT
                 && activeSettingsSection != SETTINGS_GETTING_STARTED
                 && activeSettingsSection != SETTINGS_ABOUT;
         String resetLabel = !canReset
-                ? getString(R.string.settings_no_reset)
-                : getString(R.string.settings_restore_defaults);
-        footer.addView(settingsFooterButton(resetLabel,
-                () -> runAfterTextInputFocusRelease(this::resetActiveSettingsSection),
-                false, canReset));
+                ? uiString(R.string.settings_no_reset)
+                : uiString(R.string.settings_restore_defaults);
+        if (activeSettingsSection != SETTINGS_PROFILE
+                && activeSettingsSection != SETTINGS_TRANSLATION) {
+            footer.addView(settingsFooterButton(resetLabel,
+                    () -> runAfterTextInputFocusRelease(this::resetActiveSettingsSection),
+                    false, canReset));
+        }
         boolean canSave = activeSettingsSection != SETTINGS_INPUT
                 && activeSettingsSection != SETTINGS_DIAGNOSTICS
                 && activeSettingsSection != SETTINGS_GETTING_STARTED
                 && activeSettingsSection != SETTINGS_ABOUT;
-        String saveLabel = canSave ? getString(R.string.common_save)
-                : getString(activeSettingsSection == SETTINGS_DIAGNOSTICS
+        String saveLabel = canSave ? uiString(R.string.common_save)
+                : uiString(activeSettingsSection == SETTINGS_DIAGNOSTICS
                         || activeSettingsSection == SETTINGS_INPUT
                         || activeSettingsSection == SETTINGS_GETTING_STARTED
                         || activeSettingsSection == SETTINGS_ABOUT
                         ? R.string.settings_no_save
                         : R.string.settings_selection_applies_immediately);
-        footer.addView(settingsFooterButton(saveLabel,
+        Button save = settingsFooterButton(saveLabel,
                 () -> runAfterTextInputFocusRelease(this::saveActiveSettingsSection),
-                canSave, canSave));
+                canSave, canSave);
+        footer.addView(save);
+        if (tuningControls) touchpadSettingsController.bindSaveAction(save);
 
         return panel;
     }
 
     private void exitHeimdall() {
+        if (pendingMagnifierRegionUsesSettingsDraft
+                || confirmDiscardPortalSettings(this::exitHeimdall)) return;
         resetRightStickIfNeeded();
         finishAndRemoveTask();
     }
 
     private Button settingsExitAction() {
-        Button button = actionButton(getString(R.string.common_exit_heimdall),
+        Button button = actionButton(uiString(R.string.common_exit_heimdall),
                 () -> runAfterTextInputFocusRelease(this::exitHeimdall));
         HeimdallUi.applySecondaryButton(this, button);
         button.setTextColor(HeimdallUi.mutedTextColor(this));
@@ -6762,20 +7096,15 @@ public class AssistantActivity extends Activity {
         button.setPadding(dp(14), 0, dp(8), 0);
         button.setCompoundDrawablePadding(dp(11));
 
-        ThemeComponentColors colors = HeimdallUi.componentColors(this);
-        ColorStateList iconColors = new ColorStateList(
-                new int[][]{
-                        new int[]{-android.R.attr.state_enabled},
-                        new int[]{android.R.attr.state_pressed},
-                        new int[]{}
-                },
-                new int[]{
-                        colors.settingsExitIconDisabled,
-                        colors.settingsExitIconPressed,
-                        colors.settingsExitIconIdle
-                });
-        setLeftIcon(button, R.drawable.ic_power, iconColors, dp(20));
+        setLeftIcon(button, R.drawable.ic_power, HeimdallUi.exitActionIconTint(this), dp(20));
         return button;
+    }
+
+    private void addSettingsNavGroup(LinearLayout nav, int labelRes) {
+        TextView label = LibraryPageUi.label(this, uiString(labelRes), HeimdallUi.TYPE_META, true);
+        label.setTextColor(HeimdallUi.mutedTextColor(this));
+        label.setPadding(dp(8), dp(3), dp(3), 0);
+        nav.addView(label, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private View settingsCategoryButton(String title, int iconRes, int section) {
@@ -6783,6 +7112,8 @@ public class AssistantActivity extends Activity {
         FrameLayout shell = new FrameLayout(this);
         shell.setClickable(true);
         shell.setFocusable(true);
+        shell.setSelected(selected);
+        shell.setContentDescription(title);
         shell.setOnClickListener(v -> openSettingsSection(section));
         if (selected) {
             shell.setBackground(HeimdallUi.isFreyaFamily(this)
@@ -6797,19 +7128,20 @@ public class AssistantActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14), 0, dp(8), 0);
+        row.setPadding(dp(8), 0, dp(4), 0);
         shell.addView(row, new FrameLayout.LayoutParams(-1, -1));
 
         ImageView icon = new ImageView(this);
         icon.setImageResource(iconRes);
         icon.setColorFilter(selected ? HeimdallUi.accent(this) : HeimdallUi.mutedTextColor(this));
         icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        row.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        row.addView(icon, new LinearLayout.LayoutParams(dp(18), dp(18)));
 
         TextView label = text(title, 13, selected ? TEXT : MUTED, selected);
-        label.setSingleLine(true);
+        label.setMaxLines(2);
+        label.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, -1, 1);
-        labelParams.setMargins(dp(11), 0, 0, 0);
+        labelParams.setMarginStart(dp(7));
         row.addView(label, labelParams);
 
         if (selected) {
@@ -6819,8 +7151,8 @@ public class AssistantActivity extends Activity {
             markerParams.gravity = Gravity.LEFT | Gravity.CENTER_VERTICAL;
             shell.addView(marker, markerParams);
         }
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, 0, 1);
-        params.setMargins(0, dp(2), 0, dp(2));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(34));
+        params.setMargins(0, dp(1), 0, dp(1));
         shell.setLayoutParams(params);
         return shell;
     }
@@ -6844,6 +7176,22 @@ public class AssistantActivity extends Activity {
         settingsBindPlatformButton = null;
         settingsCommunityProfileEntry = null;
         settingsCommunityProfileCount = null;
+        if (activeSettingsSection == SETTINGS_PROFILE) {
+            populateProfileSettingsContent(content);
+            return;
+        }
+        if (activeSettingsSection == SETTINGS_TRANSLATION) {
+            populateAiServiceSettings(content);
+            return;
+        }
+        if (activeSettingsSection == SETTINGS_TOUCHPAD) {
+            populateTouchpadSettingsContent(content);
+            return;
+        }
+        if (activeSettingsSection == SETTINGS_INPUT) {
+            populateInputSettingsContent(content);
+            return;
+        }
         TextView title = text(settingsSectionTitle(), 16, TEXT, true);
         title.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
         content.addView(title, new LinearLayout.LayoutParams(-1, dp(32)));
@@ -6857,53 +7205,38 @@ public class AssistantActivity extends Activity {
 
         if (activeSettingsSection == SETTINGS_GETTING_STARTED) {
             populateGettingStartedSettingsContent(content);
-        } else if (activeSettingsSection == SETTINGS_LAYOUT) {
-            populateLayoutSettingsContent(content);
-        } else if (activeSettingsSection == SETTINGS_TOUCHPAD) {
-            populateTouchpadSettingsContent(content);
-        } else if (activeSettingsSection == SETTINGS_MACRO) {
-            populateMacroSettingsContent(content);
-        } else if (activeSettingsSection == SETTINGS_MAGNIFIER) {
-            populateMagnifierSettingsContent(content);
-        } else if (activeSettingsSection == SETTINGS_TRANSLATION) {
-            populateTranslationSettingsContent(content);
-        } else if (activeSettingsSection == SETTINGS_INPUT) {
-            populateInputSettingsContent(content);
-        } else if (activeSettingsSection == SETTINGS_APPEARANCE) {
-            populateAppearanceSettingsContent(content);
         } else if (activeSettingsSection == SETTINGS_DIAGNOSTICS) {
             populateDiagnosticsSettingsContent(content);
         } else if (activeSettingsSection == SETTINGS_ABOUT) {
             populateAboutSettingsContent(content);
-        } else {
-            populateProfileSettingsContent(content);
         }
     }
 
     private void populateAboutSettingsContent(LinearLayout content) {
-        TextView description = text(getString(R.string.about_description),
+        TextView description = text(uiString(R.string.about_description),
                 HeimdallUi.TYPE_BODY, TEXT, false);
         LinearLayout.LayoutParams descriptionParams = new LinearLayout.LayoutParams(-1, -2);
         descriptionParams.setMargins(0, dp(8), 0, dp(4));
         content.addView(description, descriptionParams);
-        TextView author = text(getString(R.string.about_author),
+        TextView author = text(uiString(R.string.about_author),
                 HeimdallUi.TYPE_LABEL, MUTED, true);
         LinearLayout.LayoutParams authorParams = new LinearLayout.LayoutParams(-1, -2);
         authorParams.setMargins(0, 0, 0, dp(20));
         content.addView(author, authorParams);
+        addAlphaUpdateControls(content);
 
-        TextView supportTitle = text(getString(R.string.about_support_title),
+        TextView supportTitle = text(uiString(R.string.about_support_title),
                 HeimdallUi.TYPE_SECTION_TITLE, TEXT, true);
         content.addView(supportTitle, new LinearLayout.LayoutParams(-1, dp(32)));
-        TextView supportDescription = text(getString(R.string.about_support_description),
+        TextView supportDescription = text(uiString(R.string.about_support_description),
                 HeimdallUi.TYPE_BODY, MUTED, false);
         content.addView(supportDescription, new LinearLayout.LayoutParams(-1, -2));
-        Button afdianButton = editorButton(getString(R.string.about_open_afdian), () -> {
+        Button afdianButton = editorButton(uiString(R.string.about_open_afdian), () -> {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW,
                         Uri.parse("https://afdian.com/a/heimdall")));
             } catch (Exception ignored) {
-                showErrorAction(getString(R.string.about_open_failed));
+                showErrorAction(uiString(R.string.about_open_failed));
             }
         });
         HeimdallUi.applyPrimaryActionButton(this, afdianButton);
@@ -6911,12 +7244,12 @@ public class AssistantActivity extends Activity {
         afdianParams.setMargins(0, dp(12), 0, dp(24));
         content.addView(afdianButton, afdianParams);
 
-        TextView namesTitle = text(getString(R.string.about_supporters_title),
+        TextView namesTitle = text(uiString(R.string.about_supporters_title),
                 HeimdallUi.TYPE_SECTION_TITLE, TEXT, true);
         content.addView(namesTitle, new LinearLayout.LayoutParams(-1, dp(32)));
         TextView namesView = text("", HeimdallUi.TYPE_BODY, TEXT, false);
         content.addView(namesView, new LinearLayout.LayoutParams(-1, -2));
-        TextView refreshView = text(getString(R.string.about_supporters_refreshing),
+        TextView refreshView = text(uiString(R.string.about_supporters_refreshing),
                 HeimdallUi.TYPE_META, MUTED, false);
         LinearLayout.LayoutParams refreshParams = new LinearLayout.LayoutParams(-1, -2);
         refreshParams.setMargins(0, dp(10), 0, 0);
@@ -6932,9 +7265,70 @@ public class AssistantActivity extends Activity {
         });
     }
 
+    private void addAlphaUpdateControls(LinearLayout content) {
+        TextView version = text(uiString(R.string.update_installed_version, BuildConfig.VERSION_NAME),
+                HeimdallUi.TYPE_LABEL, TEXT, true);
+        content.addView(version, new LinearLayout.LayoutParams(-1, -2));
+        if (!AlphaUpdates.enabled(this)) {
+            addSettingsHelp(content, uiString(R.string.update_public_only));
+            return;
+        }
+        TextView status = text(uiString(R.string.update_checking), HeimdallUi.TYPE_META, MUTED, false);
+        content.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout links = new LinearLayout(this);
+        links.setOrientation(LinearLayout.VERTICAL);
+        content.addView(links, new LinearLayout.LayoutParams(-1, -2));
+        Button check = editorButton(uiString(R.string.update_check), () -> {});
+        check.setOnClickListener(view -> {
+            check.setEnabled(false);
+            status.setText(uiString(R.string.update_checking));
+            links.removeAllViews();
+            checkAlphaUpdate(content, status, links, check, true);
+        });
+        content.addView(check, new LinearLayout.LayoutParams(-1, dp(48)));
+        check.setEnabled(false);
+        checkAlphaUpdate(content, status, links, check, false);
+    }
+
+    private void checkAlphaUpdate(LinearLayout content, TextView status, LinearLayout links,
+            Button check, boolean force) {
+        AlphaUpdates.check(this, force, release -> {
+            if (activeSettingsSection != SETTINGS_ABOUT || settingsContentContainer != content
+                    || isFinishing() || isDestroyed()) return;
+            check.setEnabled(true);
+            if (release == null) {
+                status.setText(uiString(R.string.update_unavailable));
+                return;
+            }
+            if (!release.newerThan(BuildConfig.VERSION_CODE)) {
+                status.setText(uiString(R.string.update_current));
+                return;
+            }
+            status.setText(uiString(R.string.update_available, release.versionName,
+                    android.text.format.Formatter.formatShortFileSize(this, release.size)));
+            Locale locale = getResources().getConfiguration().getLocales().get(0);
+            TextView notes = text(release.notesFor(locale), HeimdallUi.TYPE_BODY, TEXT, false);
+            links.addView(notes, new LinearLayout.LayoutParams(-1, -2));
+            Button cnb = editorButton(uiString(R.string.update_download_cnb),
+                    () -> openUpdateDownload(release.cnbUrl()));
+            Button github = editorButton(uiString(R.string.update_download_github),
+                    () -> openUpdateDownload(release.githubUrl()));
+            links.addView(cnb, new LinearLayout.LayoutParams(-1, dp(48)));
+            links.addView(github, new LinearLayout.LayoutParams(-1, dp(48)));
+        });
+    }
+
+    private void openUpdateDownload(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (android.content.ActivityNotFoundException e) {
+            showErrorAction(uiString(R.string.about_open_failed));
+        }
+    }
+
     private void showSponsorNames(TextView view, List<String> names) {
         if (names.isEmpty()) {
-            view.setText(R.string.about_supporters_empty);
+            UiText.setText(view, R.string.about_supporters_empty);
             return;
         }
         StringBuilder text = new StringBuilder();
@@ -6983,370 +7377,464 @@ public class AssistantActivity extends Activity {
         content.addView(checklist, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private void populateAppearanceSettingsContent(LinearLayout content) {
+    private void renderAppearanceSettings() {
+        if (settingsAppearanceView == null) return;
         if (settingsThemeDraft == null) {
             settingsThemeDraft = HeimdallUi.theme(this);
+            settingsAppearanceTab = -1;
         }
-        addSettingsLabel(content, getString(R.string.settings_theme));
-        LinearLayout row = null;
-        List<ThemeDefinition> themes = ThemeRegistry.selectableThemes();
-        for (int index = 0; index < themes.size(); index++) {
-            if (index % 2 == 0) {
-                row = settingsActionRow(content);
-            }
-            ThemeDefinition theme = themes.get(index);
-            row.addView(themeChoiceButton(getString(theme.displayNameRes), theme.id));
+        if (settingsAppearanceTab < 0) {
+            settingsAppearanceTab = CustomThemeStore.isLocalId(settingsThemeDraft)
+                    ? AppearanceSettingsView.MY_THEMES : AppearanceSettingsView.BUILT_IN;
         }
-        if (row != null && themes.size() % 2 != 0) {
-            View spacer = new View(this);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
-            params.setMargins(dp(3), dp(3), dp(3), dp(3));
-            row.addView(spacer, params);
-        }
-        addSettingsHelp(content, getString(R.string.settings_theme_help));
+        String draft = HeimdallUi.effectiveThemeId(this, settingsThemeDraft);
+        settingsAppearanceView.render(settingsAppearanceTab, HeimdallUi.theme(this), draft,
+                CustomThemeStore.list(this), theme -> {
+                    if (theme.equals(settingsThemeDraft)) return;
+                    settingsThemeDraft = theme;
+                    renderAppearanceSettings();
+                }, this::showThemeEditor, this::confirmDeleteCustomTheme,
+                settingsAppearanceTab == AppearanceSettingsView.LANGUAGE
+                        ? this::populateAppearanceLanguageSettings : this::populateAppearanceGlobalSettings);
+        updateAppearanceSaveState();
+    }
 
-        CheckBox joystickLighting = new CheckBox(this);
-        joystickLighting.setText(getString(R.string.settings_match_joystick_lighting));
-        joystickLighting.setTextSize(12);
-        joystickLighting.setChecked(ThemeJoystickLighting.isEnabled(this));
-        styleCheckBox(joystickLighting);
-        content.addView(joystickLighting, new LinearLayout.LayoutParams(-1, dp(42)));
-        addSettingsHelp(content,
-                getString(R.string.settings_match_joystick_lighting_help));
+    private boolean hasAppearanceThemeChange() {
+        return settingsThemeDraft != null && !HeimdallUi.theme(this).equals(
+                HeimdallUi.effectiveThemeId(this, settingsThemeDraft));
+    }
+
+    private boolean hasAppearanceChanges() {
+        return hasAppearanceThemeChange()
+                || (settingsPerformanceCompatibilityDraft != null
+                    && settingsPerformanceCompatibilityDraft != ThorPerformanceCompatibility.isEnabled(this))
+                || (settingsJoystickLightingDraft != null
+                    && settingsJoystickLightingDraft != ThemeJoystickLighting.isEnabled(this))
+                || (settingsJoystickBrightnessDraft != null
+                    && settingsJoystickBrightnessDraft != ThemeJoystickLighting.getBrightnessPercent(this));
+    }
+
+    private void updateAppearanceSaveState() {
+        if (settingsAppearanceView != null) settingsAppearanceView.setDirty(hasAppearanceChanges());
+    }
+
+    private void clearAppearanceDrafts() {
+        settingsThemeDraft = null;
+        settingsPerformanceCompatibilityDraft = null;
+        settingsJoystickLightingDraft = null;
+        settingsJoystickBrightnessDraft = null;
+        settingsAppearanceTab = -1;
+        settingsAppearanceView = null;
+    }
+
+    private boolean confirmDiscardAppearanceSettings(Runnable afterDiscard) {
+        if (activeScreen != SCREEN_SETTINGS || activeSettingsSection != SETTINGS_APPEARANCE
+                || !hasAppearanceChanges()) return false;
+        showSettingsDecisionPanel(uiString(R.string.appearance_discard_title),
+                uiString(R.string.appearance_discard_hint), null, null,
+                uiString(R.string.appearance_discard_action), () -> {
+                    clearAppearanceDrafts();
+                    afterDiscard.run();
+                });
+        return true;
+    }
+
+    private void populateAppearanceGlobalSettings(LinearLayout content) {
+        SettingsSwitch compatibility = new SettingsSwitch(this);
+        compatibility.setText(uiString(R.string.appearance_compatibility));
+        compatibility.setMinHeight(dp(44));
+        compatibility.setEnabled(ThorPerformanceCompatibility.isSupported());
+        compatibility.setChecked(settingsPerformanceCompatibilityDraft == null
+                ? ThorPerformanceCompatibility.isEnabled(this) : settingsPerformanceCompatibilityDraft);
+        compatibility.setOnCheckedChangeListener((button, checked) -> {
+            settingsPerformanceCompatibilityDraft = checked;
+            updateAppearanceSaveState();
+        });
+        content.addView(compatibility, new LinearLayout.LayoutParams(-1, -2));
+        addAppearanceHelp(content, R.string.appearance_compatibility_help);
+        content.addView(LibraryPageUi.divider(this));
+
+        SettingsSwitch joystickLighting = new SettingsSwitch(this);
+        joystickLighting.setText(uiString(R.string.settings_match_joystick_lighting));
+        joystickLighting.setMinHeight(dp(44));
+        joystickLighting.setChecked(settingsJoystickLightingDraft == null
+                ? ThemeJoystickLighting.isEnabled(this) : settingsJoystickLightingDraft);
+        content.addView(joystickLighting, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout brightnessLabelRow = new LinearLayout(this);
-        brightnessLabelRow.setOrientation(LinearLayout.HORIZONTAL);
         brightnessLabelRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView brightnessTitle = text(
-                getString(R.string.settings_joystick_lighting_brightness), 12, MUTED, true);
+        TextView brightnessTitle = text(uiString(R.string.settings_joystick_lighting_brightness), 12, MUTED, true);
         brightnessLabelRow.addView(brightnessTitle,
-                new LinearLayout.LayoutParams(0, -1, 1));
+                new LinearLayout.LayoutParams(0, -2, 1));
         TextView brightnessValue = text("", 12, MUTED, true);
         brightnessValue.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         brightnessLabelRow.addView(brightnessValue,
-                new LinearLayout.LayoutParams(dp(72), -1));
-        content.addView(brightnessLabelRow, new LinearLayout.LayoutParams(-1, dp(28)));
+                new LinearLayout.LayoutParams(dp(72), -2));
+        content.addView(brightnessLabelRow, new LinearLayout.LayoutParams(-1, dp(26)));
 
         SeekBar brightnessBar = new SeekBar(this);
         brightnessBar.setMax((ThemeJoystickLighting.MAX_BRIGHTNESS_PERCENT
                 - ThemeJoystickLighting.MIN_BRIGHTNESS_PERCENT)
                 / ThemeJoystickLighting.BRIGHTNESS_STEP_PERCENT);
-        brightnessBar.setProgress((ThemeJoystickLighting.getBrightnessPercent(this)
-                - ThemeJoystickLighting.MIN_BRIGHTNESS_PERCENT)
+        brightnessBar.setContentDescription(uiString(R.string.settings_joystick_lighting_brightness));
+        int brightness = settingsJoystickBrightnessDraft == null
+                ? ThemeJoystickLighting.getBrightnessPercent(this) : settingsJoystickBrightnessDraft;
+        brightnessBar.setProgress((brightness - ThemeJoystickLighting.MIN_BRIGHTNESS_PERCENT)
                 / ThemeJoystickLighting.BRIGHTNESS_STEP_PERCENT);
         styleSettingsSeekBar(brightnessBar);
         brightnessBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 updateJoystickBrightnessLabel(seekBar, brightnessValue);
+                if (fromUser) {
+                    settingsJoystickBrightnessDraft = joystickBrightnessPercent(seekBar);
+                    updateAppearanceSaveState();
+                }
             }
 
             @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {
-            }
+            public void onStartTrackingTouch(SeekBar seekBar) {}
 
             @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-                ThemeJoystickLighting.setBrightnessPercent(
-                        AssistantActivity.this, joystickBrightnessPercent(seekBar));
-            }
+            public void onStopTrackingTouch(SeekBar seekBar) {}
         });
         updateJoystickBrightnessLabel(brightnessBar, brightnessValue);
         content.addView(brightnessBar, new LinearLayout.LayoutParams(-1, dp(42)));
-        addSettingsHelp(content,
-                getString(R.string.settings_joystick_lighting_brightness_help));
-
         setJoystickBrightnessControlEnabled(brightnessBar, brightnessTitle,
                 brightnessValue, joystickLighting.isChecked());
         joystickLighting.setOnCheckedChangeListener((button, checked) -> {
-            ThemeJoystickLighting.setEnabled(this, checked);
+            settingsJoystickLightingDraft = checked;
             setJoystickBrightnessControlEnabled(
                     brightnessBar, brightnessTitle, brightnessValue, checked);
+            updateAppearanceSaveState();
         });
+    }
 
-        addSettingsLabel(content, getString(R.string.settings_language));
-        LinearLayout languageRow = settingsActionRow(content);
-        languageRow.addView(languageChoiceButton(R.string.language_system_default,
-                AppLanguageManager.LANGUAGE_SYSTEM));
-        languageRow.addView(languageChoiceButton(R.string.language_english,
-                AppLanguageManager.LANGUAGE_ENGLISH));
-        languageRow.addView(languageChoiceButton(R.string.language_simplified_chinese,
-                AppLanguageManager.LANGUAGE_SIMPLIFIED_CHINESE));
-        addSettingsHelp(content, getString(R.string.settings_language_help));
+    private void addAppearanceHelp(LinearLayout content, int resource) {
+        TextView help = text(uiString(resource), HeimdallUi.TYPE_META, MUTED, false);
+        help.setPadding(0, 0, 0, dp(8));
+        content.addView(help, new LinearLayout.LayoutParams(-1, -2));
+    }
 
-        if (settingsPerformanceCompatibilityDraft == null) {
-            settingsPerformanceCompatibilityDraft =
-                    ThorPerformanceCompatibility.isEnabled(this);
+    private String appearanceLanguageLabel(String tag) {
+        switch (tag) {
+            case AppLanguageManager.LANGUAGE_SYSTEM:
+                return uiString(R.string.language_system_default);
+            case AppLanguageManager.LANGUAGE_ENGLISH:
+                return uiString(R.string.language_english);
+            case AppLanguageManager.LANGUAGE_SIMPLIFIED_CHINESE:
+                return uiString(R.string.language_simplified_chinese);
+            case AppLanguageManager.LANGUAGE_TRADITIONAL_CHINESE:
+                return uiString(R.string.language_traditional_chinese);
+            default:
+                java.util.Locale locale = java.util.Locale.forLanguageTag(tag);
+                return nonEmpty(locale.getDisplayName(locale), tag);
         }
-        CheckBox compatibility = new CheckBox(this);
-        compatibility.setText(getString(R.string.settings_performance_compatibility));
-        compatibility.setTextSize(12);
-        compatibility.setEnabled(ThorPerformanceCompatibility.isSupported());
-        compatibility.setChecked(settingsPerformanceCompatibilityDraft);
-        styleCheckBox(compatibility);
-        compatibility.setOnCheckedChangeListener((button, checked) ->
-                settingsPerformanceCompatibilityDraft = checked);
-        content.addView(compatibility, new LinearLayout.LayoutParams(-1, dp(42)));
-        addSettingsHelp(content,
-                getString(R.string.settings_performance_compatibility_help));
     }
 
-    private Button themeChoiceButton(String label, String theme) {
-        Button button = actionButton(label, () -> {
-            settingsThemeDraft = theme;
-            refreshSettingsContent();
+    private void populateAppearanceLanguageSettings(LinearLayout content) {
+        TextView timing = text(uiString(R.string.appearance_language_applies), HeimdallUi.TYPE_META, MUTED, false);
+        timing.setPadding(dp(5), 0, 0, dp(3));
+        content.addView(timing, new LinearLayout.LayoutParams(-1, -2));
+        String current = AppLanguageManager.currentLanguage(this);
+        String[] tags = {AppLanguageManager.LANGUAGE_SYSTEM, AppLanguageManager.LANGUAGE_ENGLISH,
+                AppLanguageManager.LANGUAGE_SIMPLIFIED_CHINESE, AppLanguageManager.LANGUAGE_TRADITIONAL_CHINESE};
+        boolean listed = false;
+        for (String tag : tags) {
+            boolean active = tag.equals(current);
+            addAppearanceLanguageChoice(content, tag, active);
+            listed |= active;
+        }
+        if (!listed) addAppearanceLanguageChoice(content, current, true);
+        addLanguagePackControls(content);
+    }
+
+    private void addAppearanceLanguageChoice(LinearLayout content, String tag, boolean active) {
+        Button choice = LibraryPageUi.action(this, appearanceLanguageLabel(tag),
+                () -> AppLanguageManager.setLanguage(this, tag));
+        choice.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        choice.setPaddingRelative(dp(5), dp(3), dp(6), dp(3));
+        choice.setMinHeight(dp(44));
+        choice.setSingleLine(false);
+        choice.setSelected(active);
+        if (active) {
+            choice.setTypeface(HeimdallUi.typeface(true));
+            Drawable marker = getDrawable(R.drawable.ic_check).mutate();
+            marker.setTint(HeimdallUi.accent(this));
+            marker.setBounds(0, 0, dp(15), dp(15));
+            choice.setCompoundDrawablesRelative(null, null, marker, null);
+        }
+        content.addView(choice, new LinearLayout.LayoutParams(-1, -2));
+        content.addView(LibraryPageUi.divider(this));
+    }
+
+    private void showThemeEditor(CustomThemeStore.SavedTheme editing) {
+        PanelOverlay[] holder = new PanelOverlay[1];
+        String startingTheme = editing == null
+                ? HeimdallUi.effectiveThemeId(this, settingsThemeDraft) : editing.id;
+        ThemeEditorPanel panel = new ThemeEditorPanel(this, startingTheme, editing != null,
+                () -> dismissPanelAnimated(holder[0]),
+                recipe -> showCustomThemeSavePanel(recipe, editing, holder[0]));
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER);
+        params.setMargins(dp(12), dp(12), dp(12), dp(12));
+        holder[0] = showPanelOverlay(panel, params, null);
+    }
+
+    private void showCustomThemeSavePanel(CustomThemeStore.Recipe recipe,
+            CustomThemeStore.SavedTheme editing, PanelOverlay editor) {
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setPadding(dp(16), dp(12), dp(16), dp(12));
+        shell.setBackground(HeimdallUi.settingsContentPanel(this, HeimdallUi.RADIUS_PANEL));
+        shell.addView(text(uiString(R.string.theme_preview_save_theme), 16, TEXT, true),
+                new LinearLayout.LayoutParams(-1, dp(38)));
+        EditText input = settingsEditText(editing == null ? "" : editing.name);
+        input.setHint(uiString(R.string.theme_preview_name));
+        input.setHintTextColor(HeimdallUi.mutedTextColor(this));
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        input.setOnEditorActionListener((view, action, event) ->
+                action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                        && releaseTextInputFocusThen(null));
+        input.setFilters(new android.text.InputFilter[]{
+                new android.text.InputFilter.LengthFilter(CustomThemeStore.MAX_NAME_LENGTH)});
+        shell.addView(input, new LinearLayout.LayoutParams(-1, dp(48)));
+        TextView help = text(uiString(editing == null ? R.string.theme_preview_save_hint
+                : R.string.theme_preview_update_hint), 11, MUTED, false);
+        help.setPadding(0, dp(8), 0, 0);
+        shell.addView(help, new LinearLayout.LayoutParams(-1, -2));
+
+        PanelOverlay[] holder = new PanelOverlay[1];
+        LinearLayout actions = new LinearLayout(this);
+        actions.setBaselineAligned(false);
+        actions.addView(editorButton(uiString(R.string.common_cancel),
+                () -> dismissPanelAnimated(holder[0])));
+        Button save = editorButton(uiString(editing == null ? R.string.appearance_save_to_library
+                : R.string.theme_preview_save_theme), () -> {});
+        HeimdallUi.applyPrimaryActionButton(this, save);
+        save.setOnClickListener(view -> {
+            String name = input.getText().toString().trim();
+            if (!CustomThemeStore.validName(name)) {
+                input.setError(uiString(R.string.theme_preview_name_required));
+                return;
+            }
+            save.setEnabled(false);
+            CustomThemeStore.SavedTheme theme = editing == null ? CustomThemeStore.save(this, name, recipe)
+                    : CustomThemeStore.update(this, editing.id, name, recipe);
+            if (theme == null) {
+                save.setEnabled(true);
+                input.setError(uiString(R.string.theme_preview_save_failed));
+                return;
+            }
+            dismissPanelAnimated(holder[0], () -> dismissPanelAnimated(editor, () -> {
+                if (activeSettingsSection == SETTINGS_APPEARANCE) {
+                    if (editing == null) {
+                        settingsThemeDraft = theme.id;
+                        settingsAppearanceTab = AppearanceSettingsView.MY_THEMES;
+                    }
+                    if (editing != null && theme.id.equals(HeimdallUi.theme(this))) {
+                        applySelectedProfileTheme();
+                        rebuildContent();
+                    } else {
+                        refreshSettingsContent();
+                    }
+                    if (editing == null && settingsAppearanceView != null) {
+                        settingsAppearanceView.showThemeChoice(theme.id);
+                    }
+                }
+                showDebugAction(uiString(editing == null ? R.string.theme_preview_saved
+                        : R.string.theme_preview_updated));
+            }));
         });
-        HeimdallUi.applyChoiceButton(this, button, theme.equals(settingsThemeDraft));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
-        params.setMargins(dp(3), dp(3), dp(3), dp(3));
-        button.setLayoutParams(params);
-        return button;
+        actions.addView(save);
+        shell.addView(actions, new LinearLayout.LayoutParams(-1, dp(56)));
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                settingsOverlayWidth(440), -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        params.topMargin = dp(12);
+        holder[0] = showPanelOverlay(shell, params, null);
+        input.setSelection(input.length());
+        requestPanelTextInput(holder[0], input);
     }
 
-    private Button languageChoiceButton(int labelRes, String languageTag) {
-        Button button = actionButton(getString(labelRes), () ->
-                AppLanguageManager.setLanguage(this, languageTag));
-        HeimdallUi.applyChoiceButton(this, button,
-                languageTag.equals(AppLanguageManager.currentLanguage(this)));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
-        params.setMargins(dp(3), dp(3), dp(3), dp(3));
-        button.setLayoutParams(params);
-        return button;
+    private void confirmDeleteCustomTheme(CustomThemeStore.SavedTheme theme) {
+        String base = uiString(ThemeRegistry.resolve(theme.recipe.baseId).definition.displayNameRes);
+        showSettingsDecisionPanel(uiString(R.string.theme_preview_delete_title),
+                uiString(R.string.theme_preview_delete_message, theme.name, base),
+                null, null, uiString(R.string.common_delete), () -> {
+                    boolean wasActive = theme.id.equals(HeimdallUi.theme(this));
+                    if (!CustomThemeStore.delete(this, theme.id)) {
+                        showDebugAction(uiString(R.string.theme_preview_delete_failed));
+                        return;
+                    }
+                    if (theme.id.equals(settingsThemeDraft)) {
+                        settingsThemeDraft = theme.recipe.baseId;
+                    }
+                    if (wasActive) {
+                        applySelectedProfileTheme();
+                        rebuildContent();
+                    } else {
+                        refreshSettingsContent();
+                    }
+                    showDebugAction(uiString(R.string.theme_preview_deleted));
+                });
     }
 
-    private void populateLayoutSettingsContent(LinearLayout content) {
-        LinearLayout row1 = settingsActionRow(content);
-        row1.addView(editorButton(getString(R.string.settings_layout_balanced),
-                () -> previewWidgetLayout(WidgetLayout.defaultLayout())));
-        row1.addView(editorButton(getString(R.string.settings_layout_controls_first),
-                () -> previewWidgetLayout(WidgetLayout.fpsLayout())));
-        row1.addView(editorButton(getString(R.string.settings_layout_macros_first),
-                () -> previewWidgetLayout(WidgetLayout.macroFocusLayout())));
+    private String uiString(int resource, Object... args) {
+        return UiText.string(this, resource, args);
+    }
 
-        LinearLayout row2 = settingsActionRow(content);
-        row2.addView(editorButton(getString(R.string.settings_customize_modules), () -> {
-            activeScreen = SCREEN_MAIN;
-            editableWidgetLayout();
-            showWidgetGridEditor();
-        }));
+    private String uiQuantity(int resource, int count, Object... args) {
+        return UiText.quantity(this, resource, count, args);
+    }
+
+    private void addLanguagePackControls(LinearLayout content) {
+        LinearLayout options = new LinearLayout(this);
+        options.setOrientation(LinearLayout.VERTICAL);
+        Button browse = editorButton(uiString(R.string.language_packs_open), () -> {
+            if (!options.isEnabled()) return;
+            options.setEnabled(false);
+            options.removeAllViews();
+            TextView status = text(uiString(R.string.language_packs_loading),
+                    HeimdallUi.TYPE_META, MUTED, false);
+            options.addView(status);
+            LanguagePacks.browse(this, (entries, online) -> {
+                if (!options.isAttachedToWindow() || isFinishing() || isDestroyed()) return;
+                options.setEnabled(true);
+                if (entries.isEmpty()) {
+                    status.setText(uiString(online ? R.string.language_packs_empty
+                            : R.string.language_packs_unavailable));
+                    return;
+                }
+                status.setText(online ? "" : uiString(R.string.language_packs_offline));
+                status.setVisibility(online ? View.GONE : View.VISIBLE);
+                for (LanguagePack.Entry entry : entries) {
+                    Button choice = editorButton(entry.label, () -> {
+                        if (!options.isEnabled()) return;
+                        options.setEnabled(false);
+                        status.setVisibility(View.VISIBLE);
+                        status.setText(uiString(R.string.language_pack_downloading, entry.label));
+                        LanguagePacks.download(this, entry, installed -> {
+                            if (!options.isAttachedToWindow() || isFinishing() || isDestroyed()) return;
+                            options.setEnabled(true);
+                            if (!installed) {
+                                status.setText(uiString(R.string.language_pack_failed));
+                            } else if (entry.tag.equals(AppLanguageManager.currentLanguage(this))) {
+                                status.setText(uiString(R.string.language_pack_ready));
+                            } else {
+                                AppLanguageManager.setLanguage(this, entry.tag);
+                            }
+                        });
+                    });
+                    options.addView(choice, new LinearLayout.LayoutParams(-1, dp(48)));
+                }
+            });
+        });
+        content.addView(browse, new LinearLayout.LayoutParams(-1, dp(44)));
+        content.addView(options, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void populateTouchpadSettingsContent(LinearLayout content) {
         touchpadSettingsController.populate(content);
     }
 
-    private void populateMacroSettingsContent(LinearLayout content) {
-        settingsMacroModuleEditors.clear();
-        if (settingsMacroMappingProtectionDraft == null) {
-            settingsMacroMappingProtectionDraft =
-                    selectedProfile.protectThorMappingDuringEnhancedTouch;
-        }
-        addSettingsLabel(content, getString(
-                R.string.macro_settings_enhanced_touch_controller_policy));
-        settingsMacroMappingProtectionInput = new CheckBox(this);
-        settingsMacroMappingProtectionInput.setText(
-                R.string.macro_settings_protect_thor_mapping);
-        settingsMacroMappingProtectionInput.setTextSize(12);
-        styleCheckBox(settingsMacroMappingProtectionInput);
-        settingsMacroMappingProtectionInput.setChecked(
-                settingsMacroMappingProtectionDraft);
-        settingsMacroMappingProtectionInput.setOnCheckedChangeListener((button, checked) ->
-                settingsMacroMappingProtectionDraft = checked);
-        content.addView(settingsMacroMappingProtectionInput,
-                new LinearLayout.LayoutParams(-1, dp(42)));
-        addSettingsHelp(content, getString(
-                R.string.macro_settings_protect_thor_mapping_help));
-
-        WidgetLayout layout = editableWidgetLayout();
-        List<WidgetLayout.Item> items = new ArrayList<>();
-        for (WidgetLayout.Item item : layout.items) {
-            if (WidgetLayout.TYPE_MACRO_GROUP.equals(item.type)) {
-                items.add(item);
-            }
-        }
-        if (items.isEmpty()) {
-            TextView empty = text(getString(R.string.macro_settings_empty),
-                    12, MUTED, false);
-            content.addView(empty, new LinearLayout.LayoutParams(-1, dp(48)));
-            return;
-        }
-        for (int i = 0; i < items.size(); i++) {
-            WidgetLayout.Item item = items.get(i);
-            addMacroModuleEditorCard(content, item, i);
-        }
-        LinearLayout row = settingsActionRow(content);
-        row.addView(editorButton(getString(R.string.macro_settings_edit_buttons),
-                this::showMacroPicker));
-        addSettingsHelp(content, getString(R.string.macro_settings_help));
-    }
-
-    private void addMacroModuleEditorCard(LinearLayout content, WidgetLayout.Item item, int moduleIndex) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(10), dp(8), dp(10), dp(8));
-        card.setBackground(HeimdallUi.isFreyaFamily(this)
-                ? HeimdallUi.cncMenuPanel(this, 10)
-                : HeimdallUi.fieldPanel(this, 10));
-        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
-        cardParams.setMargins(0, dp(5), 0, dp(7));
-        content.addView(card, cardParams);
-
-        TextView title = text(getString(R.string.macro_settings_group, moduleIndex + 1),
-                13, TEXT, true);
-        card.addView(title, new LinearLayout.LayoutParams(-1, dp(24)));
-
-        LinearLayout rangeRow = new LinearLayout(this);
-        rangeRow.setOrientation(LinearLayout.HORIZONTAL);
-        card.addView(rangeRow, new LinearLayout.LayoutParams(-1, dp(62)));
-
-        NumberStepper startInput = compactNumberStepper(1, 24, item.macroStart + 1);
-        rangeRow.addView(labeledNumberStepper(
-                getString(R.string.macro_settings_first_button), startInput),
-                new LinearLayout.LayoutParams(0, -1, 1));
-
-        NumberStepper countInput = compactNumberStepper(1, 24, item.macroCount);
-        rangeRow.addView(labeledNumberStepper(
-                getString(R.string.macro_settings_button_count), countInput),
-                new LinearLayout.LayoutParams(0, -1, 1));
-
-        LinearLayout layoutRow = new LinearLayout(this);
-        layoutRow.setOrientation(LinearLayout.HORIZONTAL);
-        card.addView(layoutRow, new LinearLayout.LayoutParams(-1, dp(62)));
-
-        NumberStepper columnsInput = compactNumberStepper(1, 4, item.macroColumns);
-        layoutRow.addView(labeledNumberStepper(getString(R.string.common_columns),
-                columnsInput), new LinearLayout.LayoutParams(0, -1, 1));
-
-        int defaultRows = item.macroRows <= 0
-                ? Math.max(1, (int) Math.ceil(item.macroCount / (float) Math.max(1, item.macroColumns)))
-                : item.macroRows;
-        NumberStepper rowsInput = compactNumberStepper(1, 6, defaultRows);
-        layoutRow.addView(labeledNumberStepper(getString(R.string.common_rows),
-                rowsInput), new LinearLayout.LayoutParams(0, -1, 1));
-
-        CheckBox rightInput = new CheckBox(this);
-        rightInput.setText(getString(R.string.macro_settings_align_right));
-        rightInput.setTextSize(12);
-        styleCheckBox(rightInput);
-        rightInput.setChecked(item.macroRightHandPriority);
-        card.addView(rightInput, new LinearLayout.LayoutParams(-1, dp(38)));
-
-        CheckBox iconOnlyInput = new CheckBox(this);
-        iconOnlyInput.setText(getString(R.string.macro_settings_icon_only));
-        iconOnlyInput.setTextSize(12);
-        styleCheckBox(iconOnlyInput);
-        iconOnlyInput.setChecked(item.macroIconOnly);
-        card.addView(iconOnlyInput, new LinearLayout.LayoutParams(-1, dp(38)));
-
-        settingsMacroModuleEditors.add(new MacroModuleEditorBinding(
-                item, startInput, countInput, columnsInput, rowsInput, rightInput,
-                iconOnlyInput));
-    }
-
     private void populateInputSettingsContent(LinearLayout content) {
-        InputBackendDiagnostics.Snapshot diagnostics = showInputDiagnostics
-                ? InputBackendDiagnostics.inspect(this) : null;
-        NativeGamepadPath.Device nativeDevice = NativeGamepadPath.resolveDevice();
         boolean accessibilityReady = ThorAccessibilityService.isReady();
-        boolean shizukuReady = ShizukuNativeController.isReady();
         InputBridge.AdvancedControlsState advancedState =
                 InputBridge.advancedControlsState(this);
         boolean advancedReady = advancedState == InputBridge.AdvancedControlsState.READY;
         ThorDirectController.State directState = ThorDirectController.state(this);
         boolean directReady = directState == ThorDirectController.State.READY;
-        boolean nativeReady = nativeDevice != null && (shizukuReady || directReady);
+        boolean retryDirect = directState == ThorDirectController.State.UNAVAILABLE;
 
-        addSettingsInfoCard(content, getString(R.string.connection_capabilities),
-                getString(directReady ? R.string.connection_capability_summary_direct
-                                : R.string.connection_capability_summary,
-                        getString(accessibilityReady
-                                ? R.string.connection_state_ready
-                                : R.string.connection_state_not_enabled),
-                        getString(advancedControlsStateLabel(advancedState))),
-                advancedReady || directReady || accessibilityReady
-                        ? HeimdallUi.SEMANTIC_NEUTRAL : HeimdallUi.SEMANTIC_WARNING);
+        ConnectionSettingsView connection = new ConnectionSettingsView(this);
+        content.addView(connection, new LinearLayout.LayoutParams(-1, -2));
+        connection.addSection(R.string.first_setup_advanced_controls_title,
+                retryDirect && !advancedReady ? R.string.connection_advanced_unavailable_hint
+                        : R.string.connection_advanced_feature_hint);
+        connection.addRoute(R.string.connection_thor_direct, R.string.connection_thor_direct_hint,
+                thorDirectStateLabel(directState),
+                directReady ? HeimdallUi.SEMANTIC_SUCCESS
+                        : retryDirect ? HeimdallUi.SEMANTIC_ERROR : HeimdallUi.SEMANTIC_NEUTRAL,
+                thorDirectActionLabel(directState),
+                directState != ThorDirectController.State.STARTING
+                        && directState != ThorDirectController.State.UNSUPPORTED,
+                retryDirect, () -> {
+                    if (!directReady) {
+                        handleThorDirectAction(directState);
+                        return;
+                    }
+                    showSettingsDecisionPanel(uiString(R.string.connection_manage_direct),
+                            uiString(R.string.connection_manage_direct_hint), null, null,
+                            uiString(R.string.thor_direct_disable),
+                            () -> handleThorDirectAction(directState));
+                });
+        connection.addRoute(R.string.connection_shizuku, ThorDirectController.isSupported()
+                        ? R.string.connection_shizuku_route_hint
+                        : R.string.connection_shizuku_device_hint,
+                advancedControlsStateLabel(advancedState),
+                advancedReady ? HeimdallUi.SEMANTIC_SUCCESS : HeimdallUi.SEMANTIC_NEUTRAL,
+                advancedControlsActionLabel(advancedState),
+                advancedState != InputBridge.AdvancedControlsState.PREPARING,
+                false, () -> handleAdvancedControlsAction(advancedState));
 
-        addSettingsLabel(content, getString(R.string.connection_capabilities_setup));
-        addConnectionCapabilityOption(content,
-                getString(R.string.connection_basic_touch),
-                getString(R.string.connection_basic_touch_summary),
-                getString(accessibilityReady
-                        ? R.string.connection_state_ready
-                        : R.string.connection_state_not_enabled),
-                accessibilityReady,
-                getString(accessibilityReady
-                        ? R.string.connection_manage_permission
-                        : R.string.connection_enable),
-                true, () -> {
-                    showAction(getString(accessibilityReady
+        connection.addSection(R.string.connection_basic_touch, 0);
+        connection.addRoute(R.string.connection_accessibility, R.string.connection_basic_touch_summary,
+                accessibilityReady ? R.string.connection_state_ready
+                        : R.string.connection_state_not_enabled,
+                accessibilityReady ? HeimdallUi.SEMANTIC_SUCCESS : HeimdallUi.SEMANTIC_NEUTRAL,
+                accessibilityReady ? R.string.connection_permission_settings : R.string.connection_enable,
+                true, false, () -> {
+                    showAction(uiString(accessibilityReady
                             ? R.string.connection_accessibility_manage
                             : R.string.connection_accessibility_enable));
                     InputBridge.openAccessibilitySettings(this);
                 });
-        addConnectionCapabilityOption(content,
-                getString(R.string.thor_direct_title),
-                getString(R.string.thor_direct_summary),
-                getString(thorDirectStateLabel(directState)),
-                directReady,
-                getString(thorDirectActionLabel(directState)),
-                directState != ThorDirectController.State.STARTING
-                        && directState != ThorDirectController.State.UNSUPPORTED,
-                () -> handleThorDirectAction(directState));
-        addConnectionCapabilityOption(content,
-                getString(ThorDirectController.isSupported()
-                        ? R.string.connection_shizuku_fallback_title
-                        : R.string.first_setup_advanced_controls_title),
-                getString(ThorDirectController.isSupported()
-                        ? R.string.connection_shizuku_fallback_summary
-                        : R.string.connection_advanced_controls_summary),
-                getString(advancedControlsStateLabel(advancedState)),
-                advancedReady,
-                getString(advancedControlsActionLabel(advancedState)),
-                advancedState != InputBridge.AdvancedControlsState.PREPARING,
-                () -> handleAdvancedControlsAction(advancedState));
 
-        LinearLayout detailsRow = settingsActionRow(content);
-        detailsRow.addView(editorButton(showInputDiagnostics
-                ? getString(R.string.connection_collapse_technical_details)
-                : getString(R.string.connection_technical_details), () -> {
+        connection.addDetailsToggle(showInputDiagnostics, () -> {
             showInputDiagnostics = !showInputDiagnostics;
             refreshSettingsContent();
-        }));
+        });
+        if (showInputDiagnostics) populateInputTechnicalDetails(content, directReady);
+    }
 
-        if (showInputDiagnostics) {
-            addSettingsInfoCard(content, getString(R.string.connection_current_route),
-                    getString(R.string.connection_route_summary,
-                            InputBridge.backendName(this),
-                            directReady ? getString(R.string.thor_direct_diagnostic_route)
-                                    : NativeGamepadPath.statusLabel(this, shizukuReady)),
-                    HeimdallUi.SEMANTIC_NEUTRAL);
-            addSettingsInfoCard(content, getString(R.string.connection_controller_device),
-                    NativeGamepadPath.debugLabel(this, shizukuReady)
-                            + "\n" + (directReady
-                                    ? getString(R.string.thor_direct_diagnostic_access)
-                                    : NativeGamepadPath.permissionHint(this, shizukuReady)),
-                    nativeReady ? HeimdallUi.SEMANTIC_NEUTRAL : HeimdallUi.SEMANTIC_WARNING);
-            TextView diagnosticView = text(inputDiagnosticText(diagnostics), 11, TEXT, false);
-            diagnosticView.setGravity(Gravity.TOP | Gravity.LEFT);
-            diagnosticView.setPadding(dp(8), dp(6), dp(8), dp(6));
-            diagnosticView.setBackground(HeimdallUi.insetPanel(this, 8));
-            content.addView(diagnosticView, new LinearLayout.LayoutParams(-1, dp(124)));
+    private void populateInputTechnicalDetails(LinearLayout content, boolean directReady) {
+        InputBackendDiagnostics.Snapshot diagnostics = InputBackendDiagnostics.inspect(this);
+        NativeGamepadPath.Device nativeDevice = NativeGamepadPath.resolveDevice();
+        boolean shizukuReady = ShizukuNativeController.isReady();
+        boolean nativeReady = nativeDevice != null && (shizukuReady || directReady);
 
-            LinearLayout diagnosticRow = settingsActionRow(content);
-            diagnosticRow.addView(editorButton(
-                    getString(R.string.connection_refresh_details), () -> {
-                diagnosticView.setText(inputDiagnosticText(InputBackendDiagnostics.inspect(this)));
-                showDebugAction(getString(R.string.connection_details_refreshed));
-            }));
-        }
+        addSettingsInfoCard(content, uiString(R.string.connection_current_route),
+                uiString(R.string.connection_route_summary,
+                        InputBridge.backendName(this),
+                        directReady ? uiString(R.string.thor_direct_diagnostic_route)
+                                : NativeGamepadPath.statusLabel(this, shizukuReady)),
+                HeimdallUi.SEMANTIC_NEUTRAL);
+        addSettingsInfoCard(content, uiString(R.string.connection_controller_device),
+                NativeGamepadPath.debugLabel(this, shizukuReady)
+                        + "\n" + (directReady
+                                ? uiString(R.string.thor_direct_diagnostic_access)
+                                : NativeGamepadPath.permissionHint(this, shizukuReady)),
+                nativeReady ? HeimdallUi.SEMANTIC_NEUTRAL : HeimdallUi.SEMANTIC_WARNING);
+        TextView diagnosticView = text(inputDiagnosticText(diagnostics), 11, TEXT, false);
+        diagnosticView.setGravity(Gravity.TOP | Gravity.LEFT);
+        diagnosticView.setPadding(dp(8), dp(6), dp(8), dp(6));
+        diagnosticView.setBackground(HeimdallUi.insetPanel(this, 8));
+        content.addView(diagnosticView, new LinearLayout.LayoutParams(-1, dp(124)));
+
+        LinearLayout diagnosticRow = settingsActionRow(content);
+        diagnosticRow.addView(editorButton(
+                uiString(R.string.connection_refresh_details), () -> {
+                    diagnosticView.setText(inputDiagnosticText(InputBackendDiagnostics.inspect(this)));
+                    showDebugAction(uiString(R.string.connection_details_refreshed));
+                }));
     }
 
     private int thorDirectStateLabel(ThorDirectController.State state) {
         switch (state) {
-            case UNSUPPORTED: return R.string.thor_direct_state_unsupported;
+            case UNSUPPORTED: return R.string.connection_direct_unsupported;
             case STARTING: return R.string.thor_direct_state_starting;
-            case READY: return R.string.thor_direct_state_ready;
-            case UNAVAILABLE: return R.string.thor_direct_state_unavailable;
+            case READY: return R.string.connection_state_ready;
+            case UNAVAILABLE: return R.string.thor_direct_unavailable;
             case DISABLED:
             default: return R.string.thor_direct_state_disabled;
         }
@@ -7355,8 +7843,8 @@ public class AssistantActivity extends Activity {
     private int thorDirectActionLabel(ThorDirectController.State state) {
         switch (state) {
             case STARTING: return R.string.thor_direct_starting;
-            case READY: return R.string.thor_direct_disable;
-            case UNAVAILABLE: return R.string.thor_direct_retry;
+            case READY: return R.string.connection_manage_direct;
+            case UNAVAILABLE: return R.string.connection_retry_direct;
             case UNSUPPORTED: return R.string.thor_direct_unavailable;
             case DISABLED:
             default: return R.string.thor_direct_enable;
@@ -7377,11 +7865,11 @@ public class AssistantActivity extends Activity {
     private int advancedControlsStateLabel(InputBridge.AdvancedControlsState state) {
         switch (state) {
             case SHIZUKU_STOPPED:
-                return R.string.connection_state_shizuku_stopped;
+                return R.string.connection_state_service_stopped;
             case AUTHORIZATION_REQUIRED:
-                return R.string.connection_state_authorization_required;
+                return R.string.connection_state_auth_pending;
             case AUTHORIZED:
-                return R.string.connection_state_authorized;
+                return R.string.connection_state_prepare_pending;
             case PREPARING:
                 return R.string.connection_state_preparing;
             case READY:
@@ -7402,7 +7890,7 @@ public class AssistantActivity extends Activity {
                 return R.string.connection_preparing;
             case READY:
             default:
-                return R.string.connection_manage_shizuku;
+                return R.string.connection_shizuku_manage_permission;
         }
     }
 
@@ -7413,7 +7901,7 @@ public class AssistantActivity extends Activity {
                 return;
             case AUTHORIZATION_REQUIRED:
                 if (ShizukuNativeController.requestPermission()) {
-                    showAction(getString(R.string.connection_shizuku_request_sent));
+                    showAction(uiString(R.string.connection_shizuku_request_sent));
                 } else {
                     openShizukuManager(R.string.connection_shizuku_open_for_permission);
                 }
@@ -7421,15 +7909,15 @@ public class AssistantActivity extends Activity {
                 return;
             case AUTHORIZED:
                 if (!InputBridge.enableAdvancedControls(this)) {
-                    showErrorAction(getString(R.string.connection_advanced_enable_failed));
+                    showErrorAction(uiString(R.string.connection_advanced_enable_failed));
                     return;
                 }
                 if (ShizukuNativeController.requestServiceBinding(this)) {
-                    showAction(getString(ShizukuNativeController.isServiceBound()
+                    showAction(uiString(ShizukuNativeController.isServiceBound()
                             ? R.string.connection_advanced_ready
                             : R.string.connection_advanced_preparing));
                 } else {
-                    showErrorAction(getString(R.string.connection_advanced_prepare_failed));
+                    showErrorAction(uiString(R.string.connection_advanced_prepare_failed));
                 }
                 refreshConnectionCapabilitySurfaces();
                 return;
@@ -7444,21 +7932,21 @@ public class AssistantActivity extends Activity {
 
     private void openShizukuManager(int successMessageRes) {
         if (ShizukuNativeController.openManager(this)) {
-            showAction(getString(successMessageRes));
+            showAction(uiString(successMessageRes));
         } else {
-            showErrorAction(getString(R.string.connection_shizuku_app_missing));
+            showErrorAction(uiString(R.string.connection_shizuku_app_missing));
         }
     }
 
     private void populateDiagnosticsSettingsContent(LinearLayout content) {
-        addSettingsInfoCard(content, getString(R.string.diagnostics_last_exit),
+        addSettingsInfoCard(content, uiString(R.string.diagnostics_last_exit),
                 HeimdallStabilityDiagnostics.previousExitSummary(this),
                 HeimdallUi.SEMANTIC_NEUTRAL);
-        addSettingsLabel(content, getString(R.string.diagnostics_export_title));
-        addSettingsHelp(content, getString(R.string.diagnostics_export_help));
-        addSettingsHelp(content, getString(R.string.diagnostics_privacy_help));
+        addSettingsLabel(content, uiString(R.string.diagnostics_export_title));
+        addSettingsHelp(content, uiString(R.string.diagnostics_export_help));
+        addSettingsHelp(content, uiString(R.string.diagnostics_privacy_help));
         LinearLayout row = settingsActionRow(content);
-        row.addView(editorButton(getString(R.string.diagnostics_export_action),
+        row.addView(editorButton(uiString(R.string.diagnostics_export_action),
                 this::requestDiagnosticExport));
     }
 
@@ -7473,12 +7961,12 @@ public class AssistantActivity extends Activity {
         try {
             startActivityForResult(intent, REQUEST_DIAGNOSTIC_EXPORT);
         } catch (Exception error) {
-            showErrorAction(getString(R.string.diagnostics_export_picker_error));
+            showErrorAction(uiString(R.string.diagnostics_export_picker_error));
         }
     }
 
     private void writeDiagnosticReport(Uri uri) {
-        showAction(getString(R.string.diagnostics_export_preparing));
+        showAction(uiString(R.string.diagnostics_export_preparing));
         new Thread(() -> {
             boolean success = false;
             try (OutputStream output = getContentResolver().openOutputStream(uri, "w")) {
@@ -7496,9 +7984,9 @@ public class AssistantActivity extends Activity {
             runOnUiThread(() -> {
                 if (!isFinishing() && !isDestroyed()) {
                     if (exported) {
-                        showAction(getString(R.string.diagnostics_export_complete));
+                        showAction(uiString(R.string.diagnostics_export_complete));
                     } else {
-                        showErrorAction(getString(R.string.diagnostics_export_error));
+                        showErrorAction(uiString(R.string.diagnostics_export_error));
                     }
                 }
             });
@@ -7506,95 +7994,194 @@ public class AssistantActivity extends Activity {
     }
 
     private void populateProfileSettingsContent(LinearLayout content) {
-        addCommunityProfileSettingsEntry(content);
-
         if (settingsProfilePackageDraft == null) {
-            settingsProfilePackageDraft = selectedProfile.packageHint == null
-                    ? "" : selectedProfile.packageHint;
+            settingsProfilePackageDraft = nonEmpty(selectedProfile.packageHint, "");
         }
-
         if (settingsGameContextBindingDraft == null) {
             settingsGameContextBindingDraft = selectedProfile.safeGameContextBinding().copy();
         }
-        ThorAccessibilityService detectionService = ThorAccessibilityService.getInstance();
-        if (detectionService != null && ForegroundAppTracker.isEnabled(this)) {
-            detectionService.refreshForegroundApp();
-        }
-        CheckBox autoSwitchInput = new CheckBox(this);
-        autoSwitchInput.setText(getString(R.string.profile_auto_switch));
-        autoSwitchInput.setTextSize(12);
-        styleCheckBox(autoSwitchInput);
-        autoSwitchInput.setChecked(ForegroundAppTracker.isEnabled(this));
-        autoSwitchInput.setOnCheckedChangeListener((button, checked) -> {
-            ForegroundAppTracker.setEnabled(this, checked);
-            updateProfileAwarenessRegistration();
-            if (checked) {
-                maybeAutoSwitchProfile(ForegroundAppTracker.latest());
-            }
+
+        LinearLayout overview = addSettingsColumn(content);
+        LinearLayout editor = addSettingsColumn(content);
+        LinearLayout binding = addSettingsColumn(content);
+        LinearLayout data = addSettingsColumn(content);
+        LinearLayout[] views = {overview, editor, binding, data};
+        TextView bindingSummary = LibraryPageUi.label(this, "", HeimdallUi.TYPE_HELP, false);
+        bindingSummary.setTextColor(HeimdallUi.mutedTextColor(this));
+        bindingSummary.setMaxLines(2);
+        bindingSummary.setEllipsize(TextUtils.TruncateAt.END);
+
+        java.util.function.IntConsumer open = index -> runAfterTextInputFocusRelease(() -> {
+            settingsProfileView = index;
+            renderProfileSettingsView(views, bindingSummary);
+            if (settingsContentScroll != null) settingsContentScroll.scrollTo(0, 0);
         });
-        content.addView(autoSwitchInput, new LinearLayout.LayoutParams(-1, dp(42)));
+        addSettingsOverviewHeading(overview, uiString(R.string.settings_category_profile_center),
+                uiString(R.string.profile_quick_switch_title), this::showProfileQuickPicker, false);
+        addCurrentProfileSummary(overview, () -> open.accept(PROFILE_EDIT));
+        addCommunityProfileSettingsEntry(overview);
 
-        ForegroundAppTracker.Snapshot observed = ForegroundAppTracker.latest();
-        addSettingsInfoCard(content,
-                getString(R.string.profile_upper_screen_binding),
-                profileDetectionSummary(observed),
-                observed == null ? HeimdallUi.SEMANTIC_WARNING : HeimdallUi.SEMANTIC_SUCCESS);
-        LinearLayout detectionActions = settingsActionRow(content);
-        detectionActions.addView(editorButton(showProfileDetectionDetails
-                ? getString(R.string.profile_collapse_recognition_details)
-                : getString(R.string.profile_recognition_details),
-                this::toggleProfileDetectionDetails));
-        if (showProfileDetectionDetails) {
-            addSettingsInfoCard(content,
-                    getString(R.string.profile_recognition_details),
-                    profileDetectionText(observed), HeimdallUi.SEMANTIC_NEUTRAL);
+        addSettingsSectionLabel(overview, R.string.settings_profile_binding_group);
+        LinearLayout bindingRow = new LinearLayout(this);
+        bindingRow.setGravity(Gravity.CENTER_VERTICAL);
+        bindingRow.setMinimumHeight(dp(44));
+        bindingSummary.setPadding(dp(3), 0, dp(6), 0);
+        bindingRow.addView(bindingSummary, new LinearLayout.LayoutParams(0, -2, 1));
+        Button bindingButton = LibraryPageUi.action(this,
+                uiString(R.string.settings_profile_manage_binding), () -> open.accept(PROFILE_BINDING));
+        bindingRow.addView(bindingButton, new LinearLayout.LayoutParams(-2, dp(42)));
+        overview.addView(bindingRow, new LinearLayout.LayoutParams(-1, -2));
+        overview.addView(LibraryPageUi.divider(this));
+        SettingsSwitch autoSwitchInput = new SettingsSwitch(this);
+        autoSwitchInput.setText(uiString(R.string.settings_profile_switch_summary));
+        autoSwitchInput.setChecked(settingsAutoSwitchDraft == null
+                ? ForegroundAppTracker.isEnabled(this) : settingsAutoSwitchDraft);
+        autoSwitchInput.setOnCheckedChangeListener((button, checked) ->
+                settingsAutoSwitchDraft = checked);
+        overview.addView(autoSwitchInput, new LinearLayout.LayoutParams(-1, -2));
+        addSettingsSectionLabel(overview, R.string.settings_profile_management);
+        overview.addView(LibraryPageUi.row(this, R.drawable.ic_add,
+                uiString(R.string.settings_profile_add_import), "",
+                this::showProfileCreateImportActions, null));
+        overview.addView(LibraryPageUi.divider(this));
+        overview.addView(LibraryPageUi.row(this, R.drawable.ic_profile,
+                uiString(R.string.settings_profile_data), "",
+                () -> open.accept(PROFILE_DATA), null));
+
+        addSettingsOverviewHeading(editor, uiString(R.string.settings_profile_edit),
+                uiString(R.string.common_back), () -> open.accept(PROFILE_OVERVIEW), false);
+        addProfileIdentityEditor(editor);
+        addSettingsOverviewHeading(binding, uiString(R.string.settings_profile_manage_binding),
+                uiString(R.string.common_back), () -> open.accept(PROFILE_OVERVIEW), false);
+        addProfileBindingEditor(binding);
+        addSettingsOverviewHeading(data, uiString(R.string.settings_profile_data),
+                uiString(R.string.common_back), () -> open.accept(PROFILE_OVERVIEW), false);
+        LinearLayout exportRow = settingsActionRow(data);
+        exportRow.addView(editorButton(uiString(R.string.profile_export),
+                this::showProfileExportDialog));
+        addSettingsSectionLabel(data, R.string.profile_list);
+        for (int i = 0; i < profiles.size(); i++) {
+            data.addView(settingsProfileRow(profiles.get(i), i));
         }
+        addProfileSnapshotSettings(data);
+        renderProfileSettingsView(views, bindingSummary);
+    }
 
-        addSettingsLabel(content, getString(R.string.profile_name));
+    private void renderProfileSettingsView(LinearLayout[] views, TextView bindingSummary) {
+        for (int i = 0; i < views.length; i++) {
+            views[i].setVisibility(settingsProfileView == i ? View.VISIBLE : View.GONE);
+        }
+        GameContextBinding binding = settingsGameContextBindingDraft;
+        bindingSummary.setText(binding.isBound()
+                ? profileGameContextBindingSummary(binding) : profilePackageDraftLabel());
+    }
+
+    private void addCurrentProfileSummary(LinearLayout parent, Runnable edit) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        ProfileIconView icon = new ProfileIconView(this);
+        icon.setProfile(selectedProfile);
+        row.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(0, -2, 1);
+        copyParams.setMarginStart(dp(9));
+        row.addView(copy, copyParams);
+        TextView label = LibraryPageUi.label(this,
+                uiString(R.string.settings_group_current_profile), HeimdallUi.TYPE_META, false);
+        label.setTextColor(HeimdallUi.mutedTextColor(this));
+        copy.addView(label);
+        TextView name = LibraryPageUi.label(this, nonEmpty(selectedProfile.name,
+                uiString(R.string.common_profile_fallback)), HeimdallUi.TYPE_EDITOR_TITLE, true);
+        name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        copy.addView(name);
+
+        Button editButton = settingsOverviewAction(uiString(R.string.settings_profile_edit), edit, true);
+        row.addView(editButton, new LinearLayout.LayoutParams(-2, dp(40)));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(0, dp(3), 0, dp(6));
+        parent.addView(row, params);
+    }
+
+    private void showProfileCreateImportActions() {
+        showLibraryActions(uiString(R.string.settings_profile_add_import),
+                new int[] { R.string.profile_create, R.string.profile_import },
+                () -> {
+                    addBlankProfile();
+                    rebuildContent();
+                }, () -> showProfileImportDialog(null));
+    }
+
+    private void addProfileIdentityEditor(LinearLayout content) {
+        addSettingsLabel(content, uiString(R.string.profile_name));
 
         settingsProfileNameInput = settingsEditText(selectedProfile.name);
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-1, dp(42));
         nameParams.setMargins(0, 0, 0, dp(8));
         content.addView(settingsProfileNameInput, nameParams);
 
+    }
+
+    private void addProfileBindingEditor(LinearLayout content) {
+        ThorAccessibilityService detectionService = ThorAccessibilityService.getInstance();
+        if (detectionService != null && ForegroundAppTracker.isEnabled(this)) {
+            detectionService.refreshForegroundApp();
+        }
+        ForegroundAppTracker.Snapshot observed = ForegroundAppTracker.latest();
+        addSettingsInfoCard(content,
+                uiString(R.string.profile_upper_screen_binding),
+                profileDetectionSummary(observed),
+                observed == null ? HeimdallUi.SEMANTIC_WARNING : HeimdallUi.SEMANTIC_SUCCESS);
+        LinearLayout detectionActions = settingsActionRow(content);
+        detectionActions.addView(editorButton(showProfileDetectionDetails
+                ? uiString(R.string.profile_collapse_recognition_details)
+                : uiString(R.string.profile_recognition_details),
+                this::toggleProfileDetectionDetails));
+        if (showProfileDetectionDetails) {
+            addSettingsInfoCard(content,
+                    uiString(R.string.profile_recognition_details),
+                    profileDetectionText(observed), HeimdallUi.SEMANTIC_NEUTRAL);
+        }
+
         settingsProfileAppStatus = addSettingsInfoCard(content,
-                getString(R.string.profile_associated_game),
+                uiString(R.string.profile_associated_game),
                 profilePackageDraftLabel(), HeimdallUi.SEMANTIC_NEUTRAL);
 
         LinearLayout recentAppRow = settingsActionRow(content);
-        recentAppRow.addView(editorButton(getString(R.string.profile_choose_recent_app), () ->
+        recentAppRow.addView(editorButton(uiString(R.string.profile_choose_recent_app), () ->
                 showRecentAppPicker()));
-        recentAppRow.addView(editorButton(getString(R.string.profile_clear_app_binding), () ->
+        recentAppRow.addView(editorButton(uiString(R.string.profile_clear_app_binding), () ->
                 setProfilePackageDraft("")));
 
-        addSettingsLabel(content, getString(R.string.profile_game_context));
+        addSettingsLabel(content, uiString(R.string.profile_game_context));
         GameContextSnapshot detectedGame = GameContextTracker.latest();
         settingsDetectedGameStatus = addSettingsInfoCard(content,
-                getString(R.string.profile_current_game),
+                uiString(R.string.profile_current_game),
                 profileCurrentGameSummary(detectedGame),
                 HeimdallUi.SEMANTIC_NEUTRAL);
         TextView gameContextStatus = addSettingsInfoCard(content,
-                getString(R.string.profile_game_context_binding),
+                uiString(R.string.profile_game_context_binding),
                 profileGameContextBindingSummary(settingsGameContextBindingDraft),
                 settingsGameContextBindingDraft.isBound()
                         ? HeimdallUi.SEMANTIC_SUCCESS : HeimdallUi.SEMANTIC_NEUTRAL);
         LinearLayout gameContextActions = settingsActionRow(content);
         final Button[] clearGameContext = new Button[1];
         gameContextActions.addView(editorButton(
-                getString(R.string.profile_bind_current_game), () -> {
+                uiString(R.string.profile_bind_current_game), () -> {
             if (!ForegroundAppTracker.isEnabled(this)) {
-                showErrorAction(getString(
+                showErrorAction(uiString(
                         R.string.profile_game_detection_requires_app_awareness));
                 return;
             }
             if (!gameContextRouteAvailable()) {
-                showErrorAction(getString(
-                        R.string.profile_game_detection_requires_shizuku));
+                showErrorAction(uiString(gameContextConnectionRequiredMessage()));
                 return;
             }
             GameContextSnapshot current = GameContextTracker.latest();
             if (current.state != GameContextSnapshot.State.ACTIVE) {
-                showErrorAction(getString(R.string.profile_current_game_unavailable));
+                showErrorAction(uiString(R.string.profile_current_game_unavailable));
                 return;
             }
             GameContextBinding binding = new GameContextBinding();
@@ -7605,23 +8192,22 @@ public class AssistantActivity extends Activity {
             setProfilePackageDraft(current.packageName);
             updateProfileGameContextStatus(gameContextStatus, binding);
             if (clearGameContext[0] != null) clearGameContext[0].setEnabled(true);
-            showAction(getString(R.string.profile_game_bound_draft, binding.label));
+            showAction(uiString(R.string.profile_game_bound_draft, binding.label));
         }));
         settingsBindPlatformButton = editorButton(
-                getString(R.string.profile_bind_current_platform), () -> {
+                uiString(R.string.profile_bind_current_platform), () -> {
             if (!ForegroundAppTracker.isEnabled(this)) {
-                showErrorAction(getString(
+                showErrorAction(uiString(
                         R.string.profile_game_detection_requires_app_awareness));
                 return;
             }
             if (!gameContextRouteAvailable()) {
-                showErrorAction(getString(
-                        R.string.profile_game_detection_requires_shizuku));
+                showErrorAction(uiString(gameContextConnectionRequiredMessage()));
                 return;
             }
             GameContextSnapshot current = GameContextTracker.latest();
             if (!current.hasPlatformIdentity()) {
-                showErrorAction(getString(R.string.profile_current_platform_unavailable));
+                showErrorAction(uiString(R.string.profile_current_platform_unavailable));
                 return;
             }
             GameContextBinding binding = new GameContextBinding();
@@ -7632,59 +8218,78 @@ public class AssistantActivity extends Activity {
             setProfilePackageDraft(current.packageName);
             updateProfileGameContextStatus(gameContextStatus, binding);
             if (clearGameContext[0] != null) clearGameContext[0].setEnabled(true);
-            showAction(getString(R.string.profile_platform_bound_draft, binding.label));
+            showAction(uiString(R.string.profile_platform_bound_draft, binding.label));
         });
         settingsBindPlatformButton.setEnabled(detectedGame.hasPlatformIdentity());
         clearGameContext[0] = editorButton(
-                getString(R.string.profile_clear_game_binding), () -> {
+                uiString(R.string.profile_clear_game_binding), () -> {
             settingsGameContextBindingDraft = new GameContextBinding();
             updateProfileGameContextStatus(gameContextStatus,
                     settingsGameContextBindingDraft);
             clearGameContext[0].setEnabled(false);
-            showAction(getString(R.string.profile_game_binding_cleared_draft));
+            showAction(uiString(R.string.profile_game_binding_cleared_draft));
         });
         clearGameContext[0].setEnabled(settingsGameContextBindingDraft.isBound());
         gameContextActions.addView(clearGameContext[0]);
         LinearLayout platformContextActions = settingsActionRow(content);
         platformContextActions.addView(settingsBindPlatformButton);
 
-        settingsProfileDefaultInput = new CheckBox(this);
-        settingsProfileDefaultInput.setText(getString(R.string.profile_default_for_app));
-        settingsProfileDefaultInput.setTextSize(12);
-        styleCheckBox(settingsProfileDefaultInput);
+        settingsProfileDefaultInput = new SettingsSwitch(this);
+        settingsProfileDefaultInput.setText(uiString(R.string.profile_default_for_app));
         settingsProfileDefaultInput.setChecked(selectedProfile.defaultForPackage);
-        content.addView(settingsProfileDefaultInput, new LinearLayout.LayoutParams(-1, dp(40)));
+        content.addView(settingsProfileDefaultInput, new LinearLayout.LayoutParams(-1, -2));
 
-        settingsDesktopProfileInput = new CheckBox(this);
-        settingsDesktopProfileInput.setText(R.string.profile_use_as_desktop);
-        settingsDesktopProfileInput.setTextSize(12);
-        styleCheckBox(settingsDesktopProfileInput);
+        settingsDesktopProfileInput = new SettingsSwitch(this);
+        UiText.setText(settingsDesktopProfileInput, R.string.profile_use_as_desktop);
         settingsDesktopProfileInput.setChecked(selectedProfile.safeProfileId().equals(
                 ProfileStore.loadDesktopProfileId(this)));
-        content.addView(settingsDesktopProfileInput, new LinearLayout.LayoutParams(-1, dp(40)));
-        addSettingsHelp(content, getString(R.string.profile_desktop_help));
+        content.addView(settingsDesktopProfileInput, new LinearLayout.LayoutParams(-1, -2));
+        addSettingsHelp(content, uiString(R.string.profile_desktop_help));
 
-        addSettingsHelp(content, getString(R.string.profile_binding_help));
+        addSettingsHelp(content, uiString(R.string.profile_binding_help));
 
-        LinearLayout manageRow = settingsActionRow(content);
-        manageRow.addView(editorButton(getString(R.string.profile_create), () -> {
-            addBlankProfile();
-            rebuildContent();
-        }));
-
-        addSettingsLabel(content, getString(R.string.profile_data_management));
-        LinearLayout ioRow = settingsActionRow(content);
-        ioRow.addView(editorButton(getString(R.string.profile_export),
-                this::showProfileExportDialog));
-        ioRow.addView(editorButton(getString(R.string.profile_import),
-                () -> showProfileImportDialog(null)));
-
-        addSettingsLabel(content, getString(R.string.profile_list));
-        for (int i = 0; i < profiles.size(); i++) {
-            content.addView(settingsProfileRow(profiles.get(i), i));
-        }
-        addProfileSnapshotSettings(content);
     }
+
+    private LinearLayout addSettingsColumn(LinearLayout parent) {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        parent.addView(column, new LinearLayout.LayoutParams(-1, -2));
+        return column;
+    }
+
+    private void addSettingsOverviewHeading(LinearLayout content, String title, String label,
+            Runnable action, boolean primary) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView heading = LibraryPageUi.label(this, title, HeimdallUi.TYPE_EDITOR_TITLE, true);
+        row.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        if (action != null) {
+            row.addView(settingsOverviewAction(label, action, primary),
+                    new LinearLayout.LayoutParams(-2, dp(40)));
+        } else if (label != null) {
+            TextView subtitle = LibraryPageUi.label(this, label, HeimdallUi.TYPE_META, false);
+            subtitle.setTextColor(HeimdallUi.mutedTextColor(this));
+            row.addView(subtitle, new LinearLayout.LayoutParams(-2, -2));
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(0, 0, 0, dp(4));
+        row.setMinimumHeight(dp(35));
+        content.addView(row, params);
+    }
+
+    private Button settingsOverviewAction(String label, Runnable action, boolean primary) {
+        Button button = LibraryPageUi.action(this, label, action);
+        if (primary) HeimdallUi.applyPrimaryActionButton(this, button);
+        return button;
+    }
+
+    private void addSettingsSectionLabel(LinearLayout content, int label) {
+        TextView text = LibraryPageUi.label(this, uiString(label), HeimdallUi.TYPE_HELP, true);
+        text.setTextColor(HeimdallUi.mutedTextColor(this));
+        text.setPadding(dp(3), dp(7), 0, dp(3));
+        content.addView(text, new LinearLayout.LayoutParams(-1, -2));
+    }
+
 
     private void addCommunityProfileSettingsEntry(LinearLayout content) {
         LinearLayout entry = new LinearLayout(this);
@@ -7692,7 +8297,7 @@ public class AssistantActivity extends Activity {
         entry.setOrientation(LinearLayout.HORIZONTAL);
         entry.setGravity(Gravity.CENTER_VERTICAL);
         entry.setPadding(dp(10), dp(8), dp(9), dp(8));
-        entry.setMinimumHeight(dp(78));
+        entry.setMinimumHeight(dp(61));
         entry.setClickable(true);
         entry.setFocusable(true);
         entry.setBackground(HeimdallUi.isFreyaFamily(this)
@@ -7705,17 +8310,17 @@ public class AssistantActivity extends Activity {
         icon.setImageResource(R.drawable.ic_community_profiles);
         icon.setColorFilter(HeimdallUi.accent(this));
         icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        entry.addView(icon, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        entry.addView(icon, new LinearLayout.LayoutParams(dp(27), dp(27)));
 
         LinearLayout copy = new LinearLayout(this);
         copy.setOrientation(LinearLayout.VERTICAL);
         copy.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(0, -1, 1);
+        LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(0, -2, 1);
         copyParams.setMargins(dp(8), 0, dp(4), 0);
         entry.addView(copy, copyParams);
 
-        String title = getString(R.string.community_profiles_featured);
-        String summary = getString(R.string.community_profiles_entry_summary);
+        String title = uiString(R.string.settings_profile_featured_title);
+        String summary = uiString(R.string.settings_profile_featured_summary);
         TextView titleView = text(title, 14, TEXT, true);
         titleView.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         titleView.setSingleLine(true);
@@ -7736,14 +8341,19 @@ public class AssistantActivity extends Activity {
         countParams.setMargins(0, dp(3), 0, 0);
         copy.addView(settingsCommunityProfileCount, countParams);
 
+        TextView browse = LibraryPageUi.label(this, uiString(R.string.settings_profile_browse),
+                HeimdallUi.TYPE_HELP, true);
+        browse.setTextColor(HeimdallUi.accent(this));
+        entry.addView(browse, new LinearLayout.LayoutParams(-2, -2));
+
         ImageView arrow = new ImageView(this);
         arrow.setImageResource(R.drawable.ic_chevron_forward);
         arrow.setColorFilter(HeimdallUi.mutedTextColor(this));
         arrow.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        entry.addView(arrow, new LinearLayout.LayoutParams(dp(14), dp(24)));
+        entry.addView(arrow, new LinearLayout.LayoutParams(dp(13), dp(24)));
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(0, dp(2), 0, dp(12));
+        params.setMargins(0, dp(2), 0, dp(5));
         content.addView(entry, params);
         renderCommunityProfileSummary();
         loadCommunityProfileSummaryIfNeeded();
@@ -7791,21 +8401,21 @@ public class AssistantActivity extends Activity {
         }
         String countText;
         if (communityProfileSummaryCount >= 0) {
-            countText = getResources().getQuantityString(
+            countText = uiQuantity(
                     R.plurals.community_profiles_featured_count,
                     communityProfileSummaryCount, communityProfileSummaryCount);
             settingsCommunityProfileCount.setTextColor(HeimdallUi.accent(this));
         } else if (communityProfileSummaryLoaded) {
-            countText = getString(R.string.community_profiles_count_unavailable);
+            countText = uiString(R.string.community_profiles_count_unavailable);
             settingsCommunityProfileCount.setTextColor(HeimdallUi.mutedTextColor(this));
         } else {
-            countText = getString(R.string.community_profiles_count_loading);
+            countText = uiString(R.string.community_profiles_count_loading);
             settingsCommunityProfileCount.setTextColor(HeimdallUi.mutedTextColor(this));
         }
         settingsCommunityProfileCount.setText(countText);
         settingsCommunityProfileEntry.setContentDescription(
-                getString(R.string.community_profiles_featured) + ". "
-                        + getString(R.string.community_profiles_entry_summary) + " "
+                uiString(R.string.settings_profile_featured_title) + ". "
+                        + uiString(R.string.settings_profile_featured_summary) + " "
                         + countText);
     }
 
@@ -7856,7 +8466,7 @@ public class AssistantActivity extends Activity {
         switchParams.setMargins(0, dp(5), dp(6), dp(5));
         row.addView(switchButton, switchParams);
 
-        Button copyButton = compactButton(getString(R.string.common_copy), () -> {
+        Button copyButton = compactButton(uiString(R.string.common_copy), () -> {
             addProfileFrom(profile);
             rebuildContent();
         });
@@ -7864,7 +8474,7 @@ public class AssistantActivity extends Activity {
         copyParams.setMargins(0, dp(5), dp(4), dp(5));
         row.addView(copyButton, copyParams);
 
-        Button deleteButton = compactButton(getString(R.string.common_delete),
+        Button deleteButton = compactButton(uiString(R.string.common_delete),
                 () -> confirmDeleteProfile(index));
         deleteButton.setEnabled(profiles.size() > 1);
         deleteButton.setAlpha(deleteButton.isEnabled() ? 1f : 0.45f);
@@ -7877,17 +8487,17 @@ public class AssistantActivity extends Activity {
 
     private void confirmDeleteProfile(int index) {
         if (profiles.size() <= 1) {
-            showErrorAction(getString(R.string.profile_keep_one));
+            showErrorAction(uiString(R.string.profile_keep_one));
             return;
         }
         if (index < 0 || index >= profiles.size()) {
             return;
         }
         String name = nonEmpty(profiles.get(index).name,
-                getString(R.string.common_profile_fallback));
-        showSettingsDecisionPanel(getString(R.string.profile_delete_title),
-                getString(R.string.profile_delete_message, name),
-                null, null, getString(R.string.common_delete), () -> {
+                uiString(R.string.common_profile_fallback));
+        showSettingsDecisionPanel(uiString(R.string.profile_delete_title),
+                uiString(R.string.profile_delete_message, name),
+                null, null, uiString(R.string.common_delete), () -> {
                     deleteProfile(index);
                     refreshSettingsContent();
                 });
@@ -7896,14 +8506,14 @@ public class AssistantActivity extends Activity {
     private void addProfileSnapshotSettings(LinearLayout content) {
         List<ProfileSnapshotStore.SnapshotInfo> snapshots =
                 ProfileSnapshotStore.listSnapshots(this);
-        String body = getString(R.string.profile_backup_summary,
-                getResources().getQuantityString(R.plurals.restore_point_count,
+        String body = uiString(R.string.profile_backup_summary,
+                uiQuantity(R.plurals.restore_point_count,
                         snapshots.size(), snapshots.size()));
-        addSettingsInfoCard(content, getString(R.string.profile_backup_restore), body,
+        addSettingsInfoCard(content, uiString(R.string.profile_backup_restore), body,
                 snapshots.isEmpty() ? HeimdallUi.SEMANTIC_WARNING : HeimdallUi.SEMANTIC_SUCCESS);
 
         if (snapshots.isEmpty()) {
-            addSettingsHelp(content, getString(R.string.profile_no_restore_points));
+            addSettingsHelp(content, uiString(R.string.profile_no_restore_points));
             return;
         }
         for (ProfileSnapshotStore.SnapshotInfo snapshot : snapshots) {
@@ -7919,9 +8529,9 @@ public class AssistantActivity extends Activity {
         String timestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
                 .format(new Date(snapshot.createdAt));
         String subtitle = snapshot.readable
-                ? getResources().getQuantityString(R.plurals.profile_count,
+                ? uiQuantity(R.plurals.profile_count,
                         snapshot.profileCount, snapshot.profileCount)
-                : getString(R.string.profile_snapshot_raw_only);
+                : uiString(R.string.profile_snapshot_raw_only);
         LinearLayout summary = new LinearLayout(this);
         summary.setOrientation(LinearLayout.VERTICAL);
         summary.setGravity(Gravity.CENTER_VERTICAL);
@@ -7937,7 +8547,7 @@ public class AssistantActivity extends Activity {
         summaryParams.setMargins(0, dp(5), dp(6), dp(5));
         row.addView(summary, summaryParams);
 
-        Button restore = compactButton(getString(R.string.common_restore),
+        Button restore = compactButton(uiString(R.string.common_restore),
                 () -> confirmRestoreProfileSnapshot(snapshot));
         restore.setEnabled(snapshot.readable);
         restore.setAlpha(snapshot.readable ? 1f : 0.45f);
@@ -7949,35 +8559,35 @@ public class AssistantActivity extends Activity {
 
     private String snapshotReasonLabel(String reason) {
         if (ProfileSnapshotStore.REASON_DELETE.equals(reason)) {
-            return getString(R.string.profile_snapshot_before_delete);
+            return uiString(R.string.profile_snapshot_before_delete);
         }
         if (ProfileSnapshotStore.REASON_REPLACE_ALL.equals(reason)) {
-            return getString(R.string.profile_snapshot_before_replace);
+            return uiString(R.string.profile_snapshot_before_replace);
         }
         if (ProfileSnapshotStore.REASON_RESTORE.equals(reason)) {
-            return getString(R.string.profile_snapshot_before_restore);
+            return uiString(R.string.profile_snapshot_before_restore);
         }
         if (ProfileSnapshotStore.REASON_SANITIZE.equals(reason)) {
-            return getString(R.string.profile_snapshot_before_repair);
+            return uiString(R.string.profile_snapshot_before_repair);
         }
-        return getString(R.string.profile_snapshot_original_protection);
+        return uiString(R.string.profile_snapshot_original_protection);
     }
 
     private void confirmRestoreProfileSnapshot(ProfileSnapshotStore.SnapshotInfo snapshot) {
         if (snapshot == null || !snapshot.readable) {
-            showErrorAction(getString(R.string.profile_snapshot_incomplete));
+            showErrorAction(uiString(R.string.profile_snapshot_incomplete));
             return;
         }
         String timestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
                 .format(new Date(snapshot.createdAt));
-        showSettingsDecisionPanel(getString(R.string.profile_restore_title),
-                getString(R.string.profile_restore_message,
+        showSettingsDecisionPanel(uiString(R.string.profile_restore_title),
+                uiString(R.string.profile_restore_message,
                         snapshotReasonLabel(snapshot.reason) + "  " + timestamp,
-                        getResources().getQuantityString(R.plurals.profile_count,
+                        uiQuantity(R.plurals.profile_count,
                                 snapshot.profileCount, snapshot.profileCount),
-                        getResources().getQuantityString(R.plurals.profile_count,
+                        uiQuantity(R.plurals.profile_count,
                                 profiles.size(), profiles.size())),
-                null, null, getString(R.string.common_restore),
+                null, null, uiString(R.string.common_restore),
                 () -> restoreProfileSnapshot(snapshot));
     }
 
@@ -7986,7 +8596,7 @@ public class AssistantActivity extends Activity {
         try {
             restored = ProfileSnapshotStore.readSnapshot(this, snapshot);
         } catch (Exception ex) {
-            showErrorAction(getString(R.string.profile_restore_read_failed));
+            showErrorAction(uiString(R.string.profile_restore_read_failed));
             return;
         }
         if (!protectProfilesBefore(ProfileSnapshotStore.REASON_RESTORE)) {
@@ -7996,308 +8606,112 @@ public class AssistantActivity extends Activity {
         profiles.addAll(restored);
         selectedProfileIndex = Math.max(0,
                 Math.min(snapshot.selectedIndex, profiles.size() - 1));
-        finishProfileImport(getString(R.string.profile_snapshot_restored,
-                getResources().getQuantityString(R.plurals.profile_count,
+        finishProfileImport(uiString(R.string.profile_snapshot_restored,
+                uiQuantity(R.plurals.profile_count,
                         restored.size(), restored.size())));
     }
 
-    private void populateMagnifierSettingsContent(LinearLayout content) {
-        WidgetLayout.Item draft = ensureSettingsMagnifierDraft();
-        if (draft == null) {
-            addSettingsInfoCard(content, getString(R.string.magnifier_missing_title),
-                    getString(R.string.magnifier_missing_help),
-                    HeimdallUi.SEMANTIC_WARNING);
-            LinearLayout addRow = settingsActionRow(content);
-            addRow.addView(editorButton(getString(R.string.settings_customize_modules), () -> {
-                activeScreen = SCREEN_MAIN;
-                editableWidgetLayout();
-                showWidgetGridEditor();
-            }));
-            return;
+    private PortalSettingsDraft ensurePortalSettingsDraft() {
+        if (portalSettingsDraft == null || !portalSettingsDraft.belongsTo(selectedProfile)) {
+            portalSettingsDraft = new PortalSettingsDraft(selectedProfile);
         }
-
-        java.util.List<WidgetLayout.Item> portals =
-                selectedProfile.safeWidgetLayout().findItems(WidgetLayout.TYPE_MAGNIFIER);
-        if (portals.size() > 1) {
-            addSettingsLabel(content, getString(R.string.portal_instance_label));
-            LinearLayout portalRow = settingsActionRow(content);
-            for (int index = 0; index < portals.size(); index++) {
-                WidgetLayout.Item portal = portals.get(index);
-                portalRow.addView(magnifierInstanceButton(
-                        getString(index == 0
-                                ? R.string.portal_instance_1 : R.string.portal_instance_2),
-                        portal));
-            }
-            addSettingsHelp(content, getString(R.string.portal_dual_help));
-        }
-
-        addSettingsLabel(content, getString(R.string.portal_mode));
-        LinearLayout modeRow = settingsActionRow(content);
-        modeRow.addView(magnifierModeButton(
-                getString(R.string.portal_mode_view),
-                WidgetLayout.MAGNIFIER_MODE_VIEW));
-        modeRow.addView(magnifierModeButton(
-                getString(R.string.portal_mode_interactive),
-                WidgetLayout.MAGNIFIER_MODE_INTERACTIVE));
-
-        addSettingsLabel(content, getString(R.string.portal_region));
-        LinearLayout regionRow = settingsActionRow(content);
-        regionRow.addView(editorButton(getString(R.string.portal_reselect_region), () -> {
-            WidgetLayout.Item currentDraft = ensureSettingsMagnifierDraft();
-            if (currentDraft != null) {
-                startMagnifierRegionCapture(currentDraft,
-                        magnifierRegionSelectionAspectRatio(currentDraft), true);
-            }
-        }));
-
-        addSettingsLabel(content, getString(R.string.magnifier_zoom));
-        LinearLayout zoomRow = settingsActionRow(content);
-        zoomRow.addView(magnifierZoomButton("1.0x", 1f));
-        zoomRow.addView(magnifierZoomButton("1.2x", 1.2f));
-        zoomRow.addView(magnifierZoomButton("1.5x", 1.5f));
-        zoomRow.addView(magnifierZoomButton("2.0x", 2f));
-
-        boolean interactive = WidgetLayout.isInteractiveMagnifier(draft);
-        addSettingsLabel(content, getString(R.string.magnifier_shape));
-        LinearLayout shapeRow = settingsActionRow(content);
-        shapeRow.addView(magnifierShapeButton(
-                getString(R.string.magnifier_shape_rectangle),
-                WidgetLayout.MAGNIFIER_SHAPE_RECTANGLE, true));
-        shapeRow.addView(magnifierShapeButton(
-                getString(R.string.magnifier_shape_circle),
-                WidgetLayout.MAGNIFIER_SHAPE_CIRCLE, true));
-
-        addSettingsLabel(content, getString(R.string.magnifier_frame_rate));
-        LinearLayout fpsRow = settingsActionRow(content);
-        fpsRow.addView(magnifierFpsButton("15 FPS", 15));
-        fpsRow.addView(magnifierFpsButton("30 FPS", 30));
-        fpsRow.addView(magnifierFpsButton("60 FPS", 60));
-
-        String projectionStatus = getString(UpperScreenProjectionService.isRunning()
-                ? (UpperScreenProjectionService.isPortalFrozen(draft.itemId)
-                        ? R.string.magnifier_status_paused
-                        : R.string.magnifier_status_running)
-                : R.string.magnifier_status_stopped);
-        addSettingsInfoCard(content, getString(R.string.magnifier_current_status),
-                getString(R.string.magnifier_status_summary, projectionStatus,
-                        draft.magnifierFps, magnifierZoomLabel(draft.magnifierZoom)),
-                UpperScreenProjectionService.isRunning()
-                        ? HeimdallUi.SEMANTIC_SUCCESS : HeimdallUi.SEMANTIC_NEUTRAL);
-
-        boolean interactiveReady = InputBridge.portalInteractiveReady(this);
-        addSettingsInfoCard(content, getString(R.string.portal_interactive_status),
-                getString(interactiveReady
-                        ? R.string.portal_interactive_ready
-                        : R.string.portal_interactive_unavailable),
-                interactiveReady
-                        ? HeimdallUi.SEMANTIC_SUCCESS : HeimdallUi.SEMANTIC_WARNING);
-
-        if (UpperScreenProjectionService.isActiveOrStarting()) {
-            LinearLayout actionRow = settingsActionRow(content);
-            actionRow.addView(editorButton(getString(R.string.magnifier_stop), () -> {
-                stopMagnifierProjection();
-                uiHandler.postDelayed(this::refreshSettingsContent, 300L);
-            }));
-        }
-
-        addSettingsHelp(content, getString(interactive
-                ? R.string.portal_settings_help_interactive
-                : WidgetLayout.isCircularMagnifier(draft)
-                        ? R.string.magnifier_settings_help_circle
-                        : R.string.magnifier_settings_help_rectangle));
+        return portalSettingsDraft;
     }
 
-    private WidgetLayout.Item ensureSettingsMagnifierDraft() {
-        if (settingsMagnifierDraft == null) {
-            WidgetLayout layout = selectedProfile.safeWidgetLayout();
-            WidgetLayout.Item current = settingsMagnifierItemId == null
-                    ? null : layout.findItemById(settingsMagnifierItemId);
-            if (current == null || !WidgetLayout.TYPE_MAGNIFIER.equals(current.type)) {
-                current = layout.findItem(WidgetLayout.TYPE_MAGNIFIER);
+    private boolean isShowingPortalSettings() {
+        return activeScreen == SCREEN_SETTINGS && activeSettingsSection == SETTINGS_MAGNIFIER
+                && portalSettingsDraft != null && portalSettingsDraft.belongsTo(selectedProfile);
+    }
+
+    private boolean portalSettingsCaptureBusy() {
+        return pendingMagnifierRegionUsesSettingsDraft
+                || pendingMagnifierRegionAfterProjectionUsesSettingsDraft;
+    }
+
+    private void refreshPortalSettings() {
+        if (isShowingPortalSettings() && portalSettingsView != null) {
+            portalSettingsView.refresh(InputBridge.portalInteractiveReady(this), portalSettingsCaptureBusy());
+        }
+    }
+
+    private void clearPortalSettings() {
+        if (pendingMagnifierRegionAfterProjectionUsesSettingsDraft) {
+            clearPendingMagnifierRegionAfterProjection();
+            pendingMagnifierProjectionItem = null;
+        }
+        if (pendingMagnifierRegionUsesSettingsDraft) cancelMagnifierRegionCapture();
+        portalSettingsDraft = null;
+        portalSettingsView = null;
+        returnToPortalFromConnection = false;
+    }
+
+    private boolean confirmDiscardPortalSettings(Runnable afterDiscard) {
+        if (portalSettingsDraft == null || !portalSettingsDraft.hasChanges(selectedProfile)) return false;
+        showSettingsDecisionPanel(uiString(R.string.portal_settings_leave_title),
+                uiString(R.string.portal_settings_leave_hint), null, null,
+                uiString(R.string.portal_settings_leave_discard), () -> {
+                    clearPortalSettings();
+                    afterDiscard.run();
+                });
+        return true;
+    }
+
+    private void openLayoutFromPortalSettings() {
+        if (!isShowingPortalSettings() || portalSettingsDraft.selected() != null) return;
+        clearPortalSettings();
+        editableWidgetLayout();
+        activeScreen = SCREEN_MAIN;
+        rebuildContent();
+        showWidgetGridEditor();
+    }
+
+    private void savePortalSettings() {
+        if (!isShowingPortalSettings() || portalSettingsCaptureBusy()
+                || !portalSettingsDraft.hasChanges(selectedProfile)) return;
+        for (PortalSettingsDraft.Entry entry : portalSettingsDraft.entries()) {
+            if (entry.touched != 0 && portalSettingsDraft.savedItem(selectedProfile, entry) == null) {
+                showErrorAction(uiString(R.string.portal_settings_layout_changed));
+                return;
             }
-            if (current != null) {
-                settingsMagnifierItemId = current.itemId;
-                settingsMagnifierDraft = current.copy();
-                settingsMagnifierDirtyMask = 0;
-            }
         }
-        return settingsMagnifierDraft;
+        boolean rebuild = false;
+        for (PortalSettingsDraft.Entry entry : portalSettingsDraft.entries()) {
+            WidgetLayout.Item target = portalSettingsDraft.savedItem(selectedProfile, entry);
+            int changes = entry.dirtyMask(target);
+            if (changes != 0) rebuild |= applyPortalSettings(target, entry, changes);
+            entry.touched = 0;
+        }
+        ProfileStore.saveProfiles(this, profiles);
+        showAction(uiString(R.string.settings_section_saved, settingsSectionTitle()));
+        if (rebuild) rebuildContent();
+        else refreshPortalSettings();
     }
 
-    private Button magnifierInstanceButton(String label, WidgetLayout.Item item) {
-        Button button = editorButton(label, () -> {
-            settingsMagnifierItemId = item.itemId;
-            settingsMagnifierDraft = item.copy();
-            settingsMagnifierDirtyMask = 0;
-            refreshSettingsContent();
-        });
-        HeimdallUi.applyChoiceButton(this, button,
-                item.itemId != null && item.itemId.equals(settingsMagnifierItemId));
-        return button;
-    }
+    private boolean applyPortalSettings(WidgetLayout.Item target, PortalSettingsDraft.Entry entry,
+            int changes) {
+        entry.copyTo(target, changes);
+        mirrorMagnifierIntoEquivalentDraft(target);
+        boolean fpsChanged = (changes & PortalSettingsDraft.FPS) != 0;
+        boolean shapeChanged = (changes & PortalSettingsDraft.SHAPE) != 0;
+        boolean modeChanged = (changes & PortalSettingsDraft.MODE) != 0;
+        boolean renderChanged = (changes & (PortalSettingsDraft.REGION
+                | PortalSettingsDraft.ZOOM | PortalSettingsDraft.SHAPE)) != 0;
 
-    private Button magnifierFpsButton(String label, int fps) {
-        Button button = editorButton(label, () -> {
-            WidgetLayout.Item draft = ensureSettingsMagnifierDraft();
-            if (draft != null) {
-                draft.magnifierFps = WidgetLayout.normalizeMagnifierFps(fps);
-                settingsMagnifierDirtyMask |= MAGNIFIER_DIRTY_FPS;
-                refreshSettingsContent();
-            }
-        });
-        WidgetLayout.Item draft = ensureSettingsMagnifierDraft();
-        HeimdallUi.applyChoiceButton(this, button,
-                draft != null && draft.magnifierFps == fps);
-        return button;
-    }
-
-    private Button magnifierModeButton(String label, String mode) {
-        String normalizedMode = WidgetLayout.normalizeMagnifierMode(mode);
-        Button button = editorButton(label, () -> {
-            WidgetLayout.Item draft = ensureSettingsMagnifierDraft();
-            if (draft != null) {
-                draft.magnifierMode = normalizedMode;
-                settingsMagnifierDirtyMask |= MAGNIFIER_DIRTY_MODE;
-                if (WidgetLayout.MAGNIFIER_MODE_INTERACTIVE.equals(normalizedMode)) {
-                    InputBridge.preparePortalInteractive(this);
-                }
-                refreshSettingsContent();
-            }
-        });
-        WidgetLayout.Item draft = ensureSettingsMagnifierDraft();
-        HeimdallUi.applyChoiceButton(this, button, draft != null
-                && normalizedMode.equals(
-                        WidgetLayout.normalizeMagnifierMode(draft.magnifierMode)));
-        return button;
-    }
-
-    private Button magnifierShapeButton(String label, String shape, boolean enabled) {
-        String normalizedShape = WidgetLayout.normalizeMagnifierShape(shape);
-        Button button = editorButton(label, () -> {
-            WidgetLayout.Item draft = ensureSettingsMagnifierDraft();
-            if (draft != null) {
-                draft.magnifierShape = normalizedShape;
-                settingsMagnifierDirtyMask |= MAGNIFIER_DIRTY_SHAPE;
-                refreshSettingsContent();
-            }
-        });
-        WidgetLayout.Item draft = ensureSettingsMagnifierDraft();
-        HeimdallUi.applyChoiceButton(this, button, draft != null
-                && normalizedShape.equals(
-                        WidgetLayout.normalizeMagnifierShape(draft.magnifierShape)));
-        button.setEnabled(enabled);
-        button.setAlpha(enabled ? 1f : 0.45f);
-        return button;
-    }
-
-    private Button magnifierZoomButton(String label, float zoom) {
-        Button button = editorButton(label, () -> {
-            WidgetLayout.Item draft = ensureSettingsMagnifierDraft();
-            if (draft != null) {
-                draft.magnifierZoom = WidgetLayout.normalizeMagnifierZoom(zoom);
-                settingsMagnifierDirtyMask |= MAGNIFIER_DIRTY_ZOOM;
-                refreshSettingsContent();
-            }
-        });
-        WidgetLayout.Item draft = ensureSettingsMagnifierDraft();
-        HeimdallUi.applyChoiceButton(this, button,
-                draft != null && Math.abs(draft.magnifierZoom - zoom) < 0.01f);
-        return button;
-    }
-
-    private String magnifierZoomLabel(float zoom) {
-        return String.format(java.util.Locale.US, "%.1fx",
-                WidgetLayout.normalizeMagnifierZoom(zoom));
-    }
-
-    private boolean applySettingsMagnifierDraft() {
-        if (settingsMagnifierDraft == null) {
-            return false;
-        }
-        WidgetLayout.Item target = selectedProfile.safeWidgetLayout().findItemById(
-                settingsMagnifierDraft.itemId);
-        if (target == null) {
-            return false;
-        }
-        int dirtyMask = settingsMagnifierDirtyMask;
-        int oldFps = WidgetLayout.normalizeMagnifierFps(target.magnifierFps);
-        float oldZoom = WidgetLayout.normalizeMagnifierZoom(target.magnifierZoom);
-        float oldLeft = target.magnifierLeft;
-        float oldTop = target.magnifierTop;
-        float oldRight = target.magnifierRight;
-        float oldBottom = target.magnifierBottom;
-        float oldAspect = target.magnifierAspectRatio;
-        String oldShape = WidgetLayout.normalizeMagnifierShape(target.magnifierShape);
-        String oldMode = WidgetLayout.normalizeMagnifierMode(target.magnifierMode);
-
-        if ((dirtyMask & MAGNIFIER_DIRTY_FPS) != 0) {
-            target.magnifierFps = WidgetLayout.normalizeMagnifierFps(
-                    settingsMagnifierDraft.magnifierFps);
-        }
-        if ((dirtyMask & MAGNIFIER_DIRTY_ZOOM) != 0) {
-            target.magnifierZoom = WidgetLayout.normalizeMagnifierZoom(
-                    settingsMagnifierDraft.magnifierZoom);
-        }
-        if ((dirtyMask & MAGNIFIER_DIRTY_REGION) != 0) {
-            target.magnifierLeft = settingsMagnifierDraft.magnifierLeft;
-            target.magnifierTop = settingsMagnifierDraft.magnifierTop;
-            target.magnifierRight = settingsMagnifierDraft.magnifierRight;
-            target.magnifierBottom = settingsMagnifierDraft.magnifierBottom;
-            target.magnifierAspectRatio = settingsMagnifierDraft.magnifierAspectRatio;
-        }
-        if ((dirtyMask & MAGNIFIER_DIRTY_MODE) != 0) {
-            target.magnifierMode = WidgetLayout.normalizeMagnifierMode(
-                    settingsMagnifierDraft.magnifierMode);
-        }
-        if ((dirtyMask & MAGNIFIER_DIRTY_SHAPE) != 0) {
-            target.magnifierShape = WidgetLayout.normalizeMagnifierShape(
-                    settingsMagnifierDraft.magnifierShape);
-        }
-
-        int newFps = WidgetLayout.normalizeMagnifierFps(target.magnifierFps);
-        float newZoom = WidgetLayout.normalizeMagnifierZoom(target.magnifierZoom);
-        String newShape = WidgetLayout.normalizeMagnifierShape(target.magnifierShape);
-        String newMode = WidgetLayout.normalizeMagnifierMode(target.magnifierMode);
-        boolean fpsChanged = oldFps != newFps;
-        boolean shapeChanged = !oldShape.equals(newShape);
-        boolean modeChanged = !oldMode.equals(newMode);
-        boolean renderSpecChanged = shapeChanged
-                || Math.abs(oldZoom - newZoom) > 0.0001f
-                || Math.abs(oldLeft - target.magnifierLeft) > 0.0001f
-                || Math.abs(oldTop - target.magnifierTop) > 0.0001f
-                || Math.abs(oldRight - target.magnifierRight) > 0.0001f
-                || Math.abs(oldBottom - target.magnifierBottom) > 0.0001f
-                || Math.abs(oldAspect - target.magnifierAspectRatio) > 0.0001f;
-        if (fpsChanged || renderSpecChanged || modeChanged) {
-            mirrorMagnifierIntoEquivalentDraft(target);
-        }
         if ((shapeChanged || modeChanged)
-                && (WidgetLayout.MAGNIFIER_MODE_INTERACTIVE.equals(newMode)
-                        || WidgetLayout.MAGNIFIER_SHAPE_CIRCLE.equals(newShape))
-                && UpperScreenProjectionService.isPortalFrozen(target.itemId)
-                && !magnifierRegionCaptureInProgress) {
+                && (WidgetLayout.isInteractiveMagnifier(target) || WidgetLayout.isCircularMagnifier(target))
+                && UpperScreenProjectionService.isPortalFrozen(target.itemId)) {
             UpperScreenProjectionService.setPortalFrozen(target.itemId, false);
         }
-        if (UpperScreenProjectionService.isMultiPortalMode()) {
-            if (renderSpecChanged) {
-                UpperScreenProjectionService.updatePortalSpec(target.itemId, target);
-            } else if (fpsChanged) {
-                UpperScreenProjectionService.updatePortalFps(target.itemId, newFps);
-            }
-        } else {
-            if (renderSpecChanged) {
-                UpperScreenProjectionService.setRegion(target.magnifierLeft, target.magnifierTop,
-                        target.magnifierRight, target.magnifierBottom);
-                UpperScreenProjectionService.setTuning(
-                        WidgetLayout.magnifierTargetAspectRatio(target),
-                        target.magnifierFps, target.magnifierZoom);
-            } else if (fpsChanged) {
-                UpperScreenProjectionService.setFrameRate(newFps);
+        if (renderChanged) {
+            applyMagnifierRegionRuntime(target);
+        } else if (fpsChanged) {
+            if (UpperScreenProjectionService.isMultiPortalMode()) {
+                UpperScreenProjectionService.updatePortalFps(target.itemId, target.magnifierFps);
+            } else {
+                UpperScreenProjectionService.setFrameRate(target.magnifierFps);
             }
         }
-        if (modeChanged) {
-            InputBridge.cancelPortalTouch(this);
-        }
+        if (modeChanged) InputBridge.cancelPortalTouch(this);
         return shapeChanged || modeChanged;
     }
 
@@ -8318,58 +8732,364 @@ public class AssistantActivity extends Activity {
         draftItem.magnifierShape = profileItem.magnifierShape;
     }
 
-    private void populateTranslationSettingsContent(LinearLayout content) {
-        WidgetLayout.Item currentItem = selectedProfile.safeWidgetLayout().findItem(
-                WidgetLayout.TYPE_TRANSLATION);
-        if (currentItem == null) {
-            addSettingsInfoCard(content, getString(R.string.translation_missing_title),
-                    getString(R.string.translation_missing_help), HeimdallUi.SEMANTIC_WARNING);
+    private void populateAiServiceSettings(LinearLayout content) {
+        boolean guideSelected = settingsGuideAiSelected;
+        TranslationProviderConfig translation = ensureSettingsTranslationProviderDraft();
+        if (settingsAiEditorVisible) {
+            int title = guideSelected ? R.string.settings_ai_guide_details
+                    : R.string.settings_ai_translation_details;
+            addSettingsOverviewHeading(content, uiString(title), uiString(R.string.common_back),
+                    () -> showAiSettingsView(guideSelected, false), false);
+            if (guideSelected) {
+                populateGuideAiEditor(content, ensureSettingsGuideAiDraft(), translation);
+            } else {
+                populateTranslationSettingsContent(content);
+            }
+            LinearLayout restoreRow = settingsActionRow(content);
+            restoreRow.addView(LibraryPageUi.action(this,
+                    uiString(R.string.settings_ai_discard_changes),
+                    () -> runAfterTextInputFocusRelease(this::resetActiveSettingsSection)));
+            return;
         }
+
+        addSettingsOverviewHeading(content, uiString(R.string.ai_service_title),
+                uiString(R.string.settings_global_scope), null, false);
+        addSettingsSectionLabel(content, R.string.settings_ai_active_models);
+        LinearLayout models = addSettingsColumn(content);
+        LinearLayout.LayoutParams modelParams = new LinearLayout.LayoutParams(-1, -2);
+        modelParams.bottomMargin = dp(10);
+        models.setLayoutParams(modelParams);
+
+        String translationModel = translation.isComplete()
+                ? translation.resolvedModel() : uiString(R.string.settings_ai_not_configured);
+        String provider = TranslationProviderConfig.PROVIDER_CUSTOM.equals(translation.provider)
+                ? uiString(R.string.translation_provider_custom) : "SiliconFlow";
+        models.addView(aiServiceRow(R.drawable.ic_guide,
+                uiString(R.string.settings_category_translation), provider, translationModel,
+                !guideSelected, () -> showAiSettingsView(false, false)));
+
+        GuideAiSettings guide = ensureSettingsGuideAiDraft();
+        if (guide != null) {
+            String mode = guide.effectiveMode(translation);
+            GuideAiSettings.Service service = guide.service(translation);
+            String model = service != null ? service.model : uiString(
+                    GuideAiSettings.LOCAL.equals(mode)
+                            ? R.string.ai_service_local : R.string.settings_ai_not_configured);
+            int source = GuideAiSettings.SEPARATE.equals(mode) ? R.string.ai_service_separate
+                    : GuideAiSettings.SHARED.equals(mode) ? R.string.ai_service_shared
+                    : R.string.ai_service_local;
+            models.addView(LibraryPageUi.divider(this));
+            models.addView(aiServiceRow(R.drawable.ic_guide, uiString(R.string.ai_service_guide),
+                    uiString(source), model, guideSelected, () -> showAiSettingsView(true, false)));
+        }
+
+        addSettingsOverviewHeading(content, uiString(guideSelected
+                        ? R.string.settings_ai_guide_details : R.string.settings_ai_translation_details),
+                uiString(R.string.settings_ai_edit), () -> showAiSettingsView(guideSelected, true),
+                true);
+
+        if (guideSelected) {
+            populateGuideAiOverview(content, guide, translation);
+        } else {
+            LinearLayout test = settingsActionRow(content);
+            test.addView(LibraryPageUi.action(this, uiString(R.string.translation_test_connection),
+                    this::testTranslationConnection));
+            if (selectedProfile.safeWidgetLayout().findItem(WidgetLayout.TYPE_TRANSLATION) == null) {
+                addSettingsHelp(content, uiString(R.string.translation_missing_help));
+            }
+        }
+    }
+
+    private void showAiSettingsView(boolean guide, boolean edit) {
+        if (settingsGuideAiSelected == guide && settingsAiEditorVisible == edit) return;
+        runAfterTextInputFocusRelease(() -> {
+            settingsGuideAiSelected = guide;
+            settingsAiEditorVisible = edit;
+            if (settingsContentScroll != null) settingsContentScroll.scrollTo(0, 0);
+            refreshSettingsContent();
+        });
+    }
+
+    private View aiServiceRow(int iconRes, String label, String source, String model,
+            boolean selected, Runnable open) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(46));
+        row.setPadding(dp(7), dp(3), dp(5), dp(3));
+        row.setSelected(selected);
+        row.setFocusable(true);
+        row.setOnClickListener(view -> open.run());
+        if (selected) {
+            int accent = HeimdallUi.accent(this);
+            LayerDrawable indicator = new LayerDrawable(new Drawable[]{
+                    new ColorDrawable(HeimdallUi.withAlpha(accent, 0x1A)),
+                    new ColorDrawable(accent)
+            });
+            indicator.setLayerWidth(1, dp(3));
+            indicator.setLayerGravity(1, Gravity.START | Gravity.FILL_VERTICAL);
+            row.setBackground(indicator);
+            row.setForeground(LibraryPageUi.feedback(this));
+        } else {
+            row.setBackground(LibraryPageUi.feedback(this));
+        }
+
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(iconRes);
+        icon.setColorFilter(selected ? HeimdallUi.accent(this) : HeimdallUi.mutedTextColor(this));
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(icon, new LinearLayout.LayoutParams(dp(16), dp(16)));
+
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setPadding(dp(7), 0, dp(4), 0);
+        row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        copy.addView(LibraryPageUi.label(this, label, HeimdallUi.TYPE_BODY, true));
+        TextView mode = LibraryPageUi.label(this, source, HeimdallUi.TYPE_META, false);
+        mode.setTextColor(HeimdallUi.mutedTextColor(this));
+        copy.addView(mode);
+
+        TextView value = LibraryPageUi.label(this, model, HeimdallUi.TYPE_HELP, true);
+        value.setMaxLines(2);
+        value.setEllipsize(TextUtils.TruncateAt.END);
+        value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        row.addView(value, new LinearLayout.LayoutParams(0, -2, 1));
+
+        ImageView forward = new ImageView(this);
+        forward.setImageResource(R.drawable.ic_chevron_forward);
+        forward.setColorFilter(HeimdallUi.mutedTextColor(this));
+        forward.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(forward, new LinearLayout.LayoutParams(dp(13), dp(13)));
+        row.setContentDescription(label + ", " + source + ", " + model);
+        return row;
+    }
+
+    private GuideAiSettings ensureSettingsGuideAiDraft() {
+        if (settingsGuideAiDraft == null) settingsGuideAiDraft = TranslationSettingsStore.loadGuide(this);
+        return settingsGuideAiDraft;
+    }
+
+    private void populateGuideAiOverview(LinearLayout content, GuideAiSettings draft,
+            TranslationProviderConfig translation) {
+        if (GuideAiSettings.LOCAL.equals(draft.effectiveMode(translation))) {
+            addSettingsHelp(content, uiString(R.string.ai_service_local_help));
+            return;
+        }
+        GuideAiSettings.Service service = draft.service(translation);
+        if (service == null) {
+            addSettingsHelp(content, uiString(R.string.ai_service_incomplete));
+            return;
+        }
+        addSettingsSectionLabel(content, R.string.settings_ai_screen_input);
+        GuideAiSettings.ScreenInput input = draft.screenInput(service);
+        LinearLayout options = settingsActionRow(content);
+        addAiScreenOption(options, draft, service, input, GuideAiSettings.ScreenInput.ASK,
+                R.string.settings_ai_ask_first);
+        addAiScreenOption(options, draft, service, input, GuideAiSettings.ScreenInput.IMAGE,
+                R.string.settings_ai_send_image);
+        addAiScreenOption(options, draft, service, input, GuideAiSettings.ScreenInput.OCR,
+                R.string.settings_ai_use_ocr);
+        int screenHint = input == GuideAiSettings.ScreenInput.IMAGE ? R.string.ai_service_vision_ready
+                : input == GuideAiSettings.ScreenInput.OCR ? R.string.ai_service_vision_ocr
+                : R.string.ai_service_vision_ask;
+        addSettingsHelp(content, uiString(screenHint));
+
+        content.addView(LibraryPageUi.divider(this));
+        LinearLayout tests = new LinearLayout(this);
+        tests.setGravity(Gravity.CENTER_VERTICAL);
+        tests.setMinimumHeight(dp(44));
+        LinearLayout testCopy = new LinearLayout(this);
+        testCopy.setOrientation(LinearLayout.VERTICAL);
+        testCopy.setPadding(dp(3), dp(4), dp(4), dp(4));
+        tests.addView(testCopy, new LinearLayout.LayoutParams(0, -2, 1));
+        testCopy.addView(LibraryPageUi.label(this, uiString(R.string.translation_test_connection),
+                HeimdallUi.TYPE_HELP, true));
+        TextView status = LibraryPageUi.label(this, uiString(R.string.settings_ai_test_status,
+                        uiString(draft.textVerified(service) ? R.string.settings_ai_text_tested
+                                : R.string.settings_ai_text_untested),
+                        uiString(draft.verifiedImage.equals(service.signature())
+                                ? R.string.settings_ai_image_tested
+                                : R.string.settings_ai_image_untested)),
+                HeimdallUi.TYPE_HELP, false);
+        status.setTextColor(HeimdallUi.mutedTextColor(this));
+        testCopy.addView(status);
+        Button testText = LibraryPageUi.action(this, uiString(R.string.settings_ai_test_text),
+                () -> testGuideAiService(false));
+        Button testImage = LibraryPageUi.action(this, uiString(R.string.settings_ai_test_image),
+                () -> testGuideAiService(true));
+        testText.setTextSize(HeimdallUi.TYPE_HELP);
+        testImage.setTextSize(HeimdallUi.TYPE_HELP);
+        tests.addView(testText, new LinearLayout.LayoutParams(-2, dp(42)));
+        tests.addView(testImage, new LinearLayout.LayoutParams(-2, dp(42)));
+        content.addView(tests, new LinearLayout.LayoutParams(-1, -2));
+        addSettingsHelp(content, uiString(R.string.ai_service_test_help));
+        addSettingsHelp(content, uiString(R.string.ai_service_search_notice));
+    }
+
+    private void addAiScreenOption(LinearLayout row, GuideAiSettings draft,
+            GuideAiSettings.Service service, GuideAiSettings.ScreenInput current,
+            GuideAiSettings.ScreenInput choice, int label) {
+        Button button = editorButton(uiString(label), () -> {
+            if (current == choice) return;
+            draft.setScreenInput(service, choice);
+            refreshSettingsContent();
+        });
+        HeimdallUi.applyChoiceButton(this, button, current == choice);
+        button.setSelected(current == choice);
+        row.addView(button);
+    }
+
+    private void populateGuideAiEditor(LinearLayout content, GuideAiSettings draft,
+            TranslationProviderConfig translation) {
+        String selected = draft.effectiveMode(translation);
+        addSettingsSectionLabel(content, R.string.settings_ai_source);
+        LinearLayout modes = settingsActionRow(content);
+        addGuideAiMode(modes, draft, selected, GuideAiSettings.SHARED, R.string.ai_service_shared);
+        addGuideAiMode(modes, draft, selected, GuideAiSettings.SEPARATE, R.string.ai_service_separate);
+        addGuideAiMode(modes, draft, selected, GuideAiSettings.LOCAL, R.string.ai_service_local);
+        if (GuideAiSettings.LOCAL.equals(selected)) {
+            addSettingsHelp(content, uiString(R.string.ai_service_local_help));
+            return;
+        }
+
+        if (GuideAiSettings.SHARED.equals(selected)) {
+            addSettingsHelp(content, uiString(R.string.ai_service_shared_help));
+            String guideModel = GuideAiSettings.LEGACY.equals(draft.mode)
+                    ? GuideAiSettings.DEEPSEEK_MODEL : draft.sharedModel;
+            addGuideAiField(content, R.string.ai_service_optional_model, guideModel,
+                    translation.resolvedModel(), false, value -> {
+                        draft.mode = GuideAiSettings.SHARED;
+                        draft.sharedModel = value;
+                    });
+        } else {
+            addGuideAiField(content, R.string.translation_base_url, draft.baseUrl,
+                    "https://example.com/v1", false, value -> draft.baseUrl = value);
+            addGuideAiField(content, R.string.translation_model, draft.model, "", false,
+                    value -> draft.model = value);
+            addGuideAiField(content, R.string.translation_api_key, draft.apiKey, "", true,
+                    value -> draft.apiKey = value);
+        }
+    }
+
+    private void addGuideAiMode(LinearLayout row, GuideAiSettings draft, String selected,
+            String mode, int label) {
+        Button button = editorButton(uiString(label), () -> {
+            if (mode.equals(selected)) return;
+            if (GuideAiSettings.LEGACY.equals(draft.mode) && GuideAiSettings.SHARED.equals(selected)) {
+                draft.sharedModel = GuideAiSettings.DEEPSEEK_MODEL;
+            }
+            draft.mode = mode;
+            refreshSettingsContent();
+        });
+        HeimdallUi.applyChoiceButton(this, button, mode.equals(selected));
+        row.addView(button);
+    }
+
+    private void addGuideAiField(LinearLayout content, int label, String value, String hint,
+            boolean password, TranslationTextConsumer consumer) {
+        addSettingsLabel(content, uiString(label));
+        EditText field = settingsEditText(value);
+        if (password) field.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        field.setHint(hint);
+        watchTranslationText(field, consumer);
+        content.addView(field, translationInputParams());
+    }
+
+    private void testGuideAiService(boolean vision) {
+        if (guideAiTestRunning) return;
+        GuideAiSettings draft = ensureSettingsGuideAiDraft();
+        TranslationProviderConfig translation = ensureSettingsTranslationProviderDraft();
+        GuideAiSettings.Service service = draft.service(translation);
+        if (service == null) {
+            showErrorAction(uiString(R.string.ai_service_incomplete));
+            return;
+        }
+        guideAiTestRunning = true;
+        showAction(uiString(R.string.translation_testing_connection));
+        new Thread(() -> {
+            boolean passed;
+            try {
+                passed = GuideAskCloud.testConnection(service, vision ? guideAiTestImage() : "");
+            } catch (Exception unavailable) {
+                passed = false;
+            }
+            boolean result = passed;
+            uiHandler.post(() -> {
+                guideAiTestRunning = false;
+                if (isFinishing() || isDestroyed() || activeScreen != SCREEN_SETTINGS
+                        || activeSettingsSection != SETTINGS_TRANSLATION
+                        || settingsGuideAiDraft != draft || settingsTranslationProviderDraft != translation) {
+                    return;
+                }
+                GuideAiSettings.Service current = draft.service(translation);
+                String signature = service.signature();
+                if (current == null || !signature.equals(current.signature())) return;
+                if (vision) draft.verifiedImage = result ? signature : "";
+                else draft.verifiedText = result ? signature : "";
+                if (settingsGuideAiSelected) refreshSettingsContent();
+                if (result) showConfirmationAction(uiString(R.string.ai_service_test_success));
+                else showErrorAction(uiString(R.string.ai_service_test_failed));
+            });
+        }, "heimdall-guide-ai-test").start();
+    }
+
+    private static String guideAiTestImage() {
+        Bitmap sample = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+        try {
+            sample.eraseColor(android.graphics.Color.GREEN);
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            if (!sample.compress(Bitmap.CompressFormat.JPEG, 90, bytes)) {
+                throw new IllegalStateException("Could not encode the test image");
+            }
+            return android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP);
+        } finally {
+            sample.recycle();
+        }
+    }
+
+    private void populateTranslationSettingsContent(LinearLayout content) {
         TranslationProviderConfig provider = ensureSettingsTranslationProviderDraft();
 
-        addSettingsLabel(content, getString(R.string.translation_provider));
+        addSettingsLabel(content, uiString(R.string.translation_provider));
         LinearLayout providerRow = settingsActionRow(content);
         providerRow.addView(translationProviderButton("SiliconFlow",
                 TranslationProviderConfig.PROVIDER_SILICONFLOW));
         providerRow.addView(translationProviderButton(
-                getString(R.string.translation_provider_custom),
+                uiString(R.string.translation_provider_custom),
                 TranslationProviderConfig.PROVIDER_CUSTOM));
 
         if (TranslationProviderConfig.PROVIDER_SILICONFLOW.equals(provider.provider)) {
-            addSettingsLabel(content, getString(R.string.translation_region));
+            addSettingsLabel(content, uiString(R.string.translation_region));
             LinearLayout endpointRow = settingsActionRow(content);
             endpointRow.addView(translationRegionButton(
-                    getString(R.string.translation_region_china),
+                    uiString(R.string.translation_region_china),
                     TranslationProviderConfig.REGION_CHINA));
             endpointRow.addView(translationRegionButton(
-                    getString(R.string.translation_region_global),
+                    uiString(R.string.translation_region_global),
                     TranslationProviderConfig.REGION_GLOBAL));
-            addSettingsInfoCard(content, getString(R.string.translation_provider_details),
+            addSettingsInfoCard(content, uiString(R.string.translation_provider_details),
                     provider.resolvedBaseUrl() + "\n" + provider.resolvedModel(),
                     HeimdallUi.SEMANTIC_NEUTRAL);
         } else {
-            addSettingsLabel(content, getString(R.string.translation_base_url));
+            addSettingsLabel(content, uiString(R.string.translation_base_url));
             EditText baseUrl = settingsEditText(provider.customBaseUrl);
             baseUrl.setHint("https://example.com/v1");
             watchTranslationText(baseUrl, value -> provider.customBaseUrl = value);
             content.addView(baseUrl, translationInputParams());
-            addSettingsLabel(content, getString(R.string.translation_model));
+            addSettingsLabel(content, uiString(R.string.translation_model));
             EditText model = settingsEditText(provider.customModel);
             watchTranslationText(model, value -> provider.customModel = value);
             content.addView(model, translationInputParams());
         }
 
-        addSettingsLabel(content, getString(R.string.translation_api_key));
+        addSettingsLabel(content, uiString(R.string.translation_api_key));
         EditText apiKey = settingsEditText(provider.activeApiKey());
         apiKey.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         apiKey.setHint("sk-...");
         watchTranslationText(apiKey, provider::setActiveApiKey);
         content.addView(apiKey, translationInputParams());
-        LinearLayout testRow = settingsActionRow(content);
-        testRow.addView(editorButton(getString(R.string.translation_test_connection),
-                this::testTranslationConnection));
-        addSettingsHelp(content, getString(R.string.translation_settings_help));
+        addSettingsHelp(content, uiString(R.string.translation_settings_help));
     }
 
     private TranslationProviderConfig ensureSettingsTranslationProviderDraft() {
@@ -8420,32 +9140,43 @@ public class AssistantActivity extends Activity {
     private void testTranslationConnection() {
         TranslationProviderConfig provider = ensureSettingsTranslationProviderDraft().copy();
         if (!provider.isComplete()) {
-            showErrorAction(getString(R.string.translation_provider_incomplete));
+            showErrorAction(uiString(R.string.translation_provider_incomplete));
             return;
         }
-        showAction(getString(R.string.translation_testing_connection));
+        showAction(uiString(R.string.translation_testing_connection));
         TranslationApiClient client = new TranslationApiClient();
         client.translate(provider, "Hello", TranslationConfig.LANGUAGE_CHINESE_SIMPLIFIED,
                 new TranslationApiClient.Callback() {
                     @Override public void onSuccess(String translatedText) {
                         client.shutdown();
                         showConfirmationAction(
-                                getString(R.string.translation_connection_success));
+                                uiString(R.string.translation_connection_success));
                     }
                     @Override public void onError(String message) {
                         client.shutdown();
-                        showErrorAction(getString(R.string.translation_connection_failed, message));
+                        showErrorAction(uiString(R.string.translation_connection_failed, message));
                     }
                 });
     }
 
     private boolean applySettingsTranslationDraft() {
         TranslationProviderConfig provider = ensureSettingsTranslationProviderDraft();
-        if (!TranslationSettingsStore.save(this, provider)) {
-            showErrorAction(getString(R.string.translation_secure_save_failed));
+        GuideAiSettings guide = ensureSettingsGuideAiDraft();
+        boolean guideServiceChanged = false;
+        if (guide != null) {
+            GuideAiSettings.Service saved = TranslationSettingsStore.loadGuide(this)
+                    .service(TranslationSettingsStore.load(this));
+            GuideAiSettings.Service next = guide.service(provider);
+            guideServiceChanged = saved == null ? next != null
+                    : next == null || !saved.signature().equals(next.signature());
+        }
+        if (!TranslationSettingsStore.save(this, provider, guide)) {
+            showErrorAction(uiString(R.string.translation_secure_save_failed));
             return false;
         }
+        if (guideServiceChanged) guideAskSession = new GuideAskSession();
         settingsTranslationProviderDraft = null;
+        settingsGuideAiDraft = null;
         return true;
     }
 
@@ -8478,52 +9209,52 @@ public class AssistantActivity extends Activity {
 
     private String profileDetectionText(ForegroundAppTracker.Snapshot snapshot) {
         if (snapshot == null) {
-            return getString(R.string.profile_detection_unavailable_detail);
+            return uiString(R.string.profile_detection_unavailable_detail);
         }
         String title = snapshot.windowTitle.length() == 0
-                ? getString(R.string.profile_detection_window_title_unavailable)
+                ? uiString(R.string.profile_detection_window_title_unavailable)
                 : snapshot.windowTitle;
         String activity = snapshot.className.length() == 0
-                ? getString(R.string.profile_detection_activity_unknown)
+                ? uiString(R.string.profile_detection_activity_unknown)
                 : snapshot.className;
-        return getString(R.string.profile_detection_detail,
+        return uiString(R.string.profile_detection_detail,
                 snapshot.packageName, title, activity);
     }
 
     private String profileDetectionSummary(ForegroundAppTracker.Snapshot snapshot) {
         if (snapshot == null) {
-            return getString(R.string.profile_detection_unavailable_summary);
+            return uiString(R.string.profile_detection_unavailable_summary);
         }
-        return getString(R.string.profile_detection_app_only_summary);
+        return uiString(R.string.profile_detection_app_only_summary);
     }
 
     private String profileGameContextBindingSummary(GameContextBinding binding) {
         if (binding == null || !binding.isBound()) {
-            return getString(R.string.profile_game_not_bound);
+            return uiString(R.string.profile_game_not_bound);
         }
         if (binding.isPlatformBinding()) {
-            return getString(R.string.profile_platform_bound, nonEmpty(binding.label,
-                    getString(R.string.profile_platform_unknown_label)));
+            return uiString(R.string.profile_platform_bound, nonEmpty(binding.label,
+                    uiString(R.string.profile_platform_unknown_label)));
         }
-        return getString(R.string.profile_game_bound, nonEmpty(binding.label,
-                getString(R.string.profile_game_unknown_label)));
+        return uiString(R.string.profile_game_bound, nonEmpty(binding.label,
+                uiString(R.string.profile_game_unknown_label)));
     }
 
     private String profileCurrentGameSummary(GameContextSnapshot snapshot) {
         if (snapshot == null || snapshot.state == GameContextSnapshot.State.UNKNOWN) {
-            return getString(R.string.profile_current_game_unknown);
+            return uiString(R.string.profile_current_game_unknown);
         }
         if (snapshot.state == GameContextSnapshot.State.NONE) {
-            return getString(R.string.profile_current_game_none);
+            return uiString(R.string.profile_current_game_none);
         }
         String game = nonEmpty(snapshot.label,
-                getString(R.string.profile_game_unknown_label));
+                uiString(R.string.profile_game_unknown_label));
         if (snapshot.hasPlatformIdentity()) {
-            return getString(R.string.profile_current_game_and_platform_detected,
+            return uiString(R.string.profile_current_game_and_platform_detected,
                     game, nonEmpty(snapshot.platformLabel,
-                            getString(R.string.profile_platform_unknown_label)));
+                            uiString(R.string.profile_platform_unknown_label)));
         }
-        return getString(R.string.profile_current_game_detected, game);
+        return uiString(R.string.profile_current_game_detected, game);
     }
 
     private void updateSettingsDetectedGameStatus(GameContextSnapshot snapshot) {
@@ -8580,9 +9311,9 @@ public class AssistantActivity extends Activity {
 
     private void updateJoystickBrightnessLabel(SeekBar seekBar, TextView valueLabel) {
         int percent = joystickBrightnessPercent(seekBar);
-        String value = getString(R.string.settings_joystick_lighting_brightness_value, percent);
+        String value = uiString(R.string.settings_joystick_lighting_brightness_value, percent);
         valueLabel.setText(value);
-        seekBar.setContentDescription(getString(
+        seekBar.setContentDescription(uiString(
                 R.string.settings_joystick_lighting_brightness) + ", " + value);
     }
 
@@ -8593,37 +9324,6 @@ public class AssistantActivity extends Activity {
         seekBar.setAlpha(alpha);
         title.setAlpha(alpha);
         value.setAlpha(alpha);
-    }
-
-    private void addConnectionCapabilityOption(LinearLayout content, String title, String summary,
-                                               String stateLabel, boolean ready,
-                                               String actionLabel, boolean actionEnabled,
-                                               Runnable action) {
-        LinearLayout copy = new LinearLayout(this);
-        copy.setOrientation(LinearLayout.VERTICAL);
-        copy.setPadding(dp(12), dp(9), dp(12), dp(9));
-        copy.setBackground(HeimdallUi.fieldPanel(this, 10));
-        LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(-1, -2);
-        copyParams.setMargins(0, dp(4), 0, 0);
-        content.addView(copy, copyParams);
-
-        TextView titleView = text(getString(R.string.connection_option_title,
-                        title, stateLabel), 12,
-                ready ? HeimdallUi.accent(this) : TEXT, true);
-        copy.addView(titleView, new LinearLayout.LayoutParams(-1, -2));
-        TextView summaryView = text(summary, 11, MUTED, false);
-        LinearLayout.LayoutParams summaryParams = new LinearLayout.LayoutParams(-1, -2);
-        summaryParams.setMargins(0, dp(3), 0, 0);
-        copy.addView(summaryView, summaryParams);
-
-        Button button = editorButton(actionLabel, action);
-        button.setEnabled(actionEnabled);
-        button.setAlpha(actionEnabled ? 1f : 0.45f);
-        button.setSingleLine(false);
-        button.setMinHeight(dp(52));
-        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-1, -2);
-        buttonParams.setMargins(0, dp(4), 0, dp(8));
-        copy.addView(button, buttonParams);
     }
 
     private EditText settingsEditText(String value) {
@@ -8723,7 +9423,7 @@ public class AssistantActivity extends Activity {
         shell.addView(actions, new LinearLayout.LayoutParams(-1, dp(56)));
 
         final PanelOverlay[] overlayHolder = new PanelOverlay[1];
-        actions.addView(editorButton(getString(R.string.common_cancel), () -> {
+        actions.addView(editorButton(uiString(R.string.common_cancel), () -> {
             if (overlayHolder[0] != null) {
                 dismissPanelAnimated(overlayHolder[0]);
             }
@@ -8780,7 +9480,7 @@ public class AssistantActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(0, dp(5), 0, 0);
         shell.addView(actions, new LinearLayout.LayoutParams(-1, dp(56)));
-        actions.addView(editorButton(getString(R.string.common_close), () -> {
+        actions.addView(editorButton(uiString(R.string.common_close), () -> {
             if (overlayHolder[0] != null) {
                 dismissPanelAnimated(overlayHolder[0]);
             }
@@ -8806,40 +9506,119 @@ public class AssistantActivity extends Activity {
         touchpadSettingsController.applyInputs();
     }
 
-    private void applySettingsMacroModuleInputs() {
-        int required = 1;
-        for (MacroModuleEditorBinding binding : settingsMacroModuleEditors) {
-            int start = Math.max(0, binding.startInput.value() - 1);
-            int count = Math.max(1, binding.countInput.value());
-            int columns = Math.max(1, binding.columnsInput.value());
-            int rows = Math.max(1, binding.rowsInput.value());
-            int maxCount = Math.max(1, 24 - start);
-            count = Math.min(count, maxCount);
-            columns = Math.min(columns, Math.max(1, count));
-            rows = Math.max(rows, (int) Math.ceil(count / (float) columns));
-            if (rows > 6) {
-                columns = Math.min(4, Math.max(columns, (int) Math.ceil(count / 6f)));
-                rows = Math.max(1, (int) Math.ceil(count / (float) columns));
-            }
-            rows = Math.min(rows, 6);
-            binding.item.macroStart = start;
-            binding.item.macroCount = count;
-            binding.item.macroColumns = columns;
-            binding.item.macroRows = rows;
-            binding.item.macroRightHandPriority = binding.rightInput.isChecked();
-            binding.item.macroIconOnly = binding.iconOnlyInput.isChecked();
-            binding.item.hasMacroConfig = true;
-            required = Math.max(required, start + count);
+    private void useHomeLayoutScheme(GameProfile profile, WidgetLayout layout) {
+        if (!isShowingHomeLayoutSettings(profile)) return;
+        if (!hasUnsavedWidgetLayout() || draftWidgetLayout.hasSameContent(layout)) {
+            openHomeLayoutEditor(profile, layout);
+            return;
         }
-        currentWidgetLayout().sanitize();
-        selectedProfile.setMacroCount(required);
+        showSettingsDecisionPanel(uiString(R.string.home_layout_replace_draft),
+                uiString(R.string.home_layout_replace_draft_hint),
+                null, null, uiString(R.string.home_layout_use_draft),
+                () -> openHomeLayoutEditor(profile, layout));
     }
 
-    private void previewWidgetLayout(WidgetLayout layout) {
-        draftWidgetLayout = layout;
+    private boolean isShowingMacroSettings(GameProfile profile) {
+        return profile != null && selectedProfile == profile && activeScreen == SCREEN_SETTINGS
+                && activeSettingsSection == SETTINGS_MACRO;
+    }
+
+    private boolean confirmDiscardMacroSettings(Runnable afterDiscard) {
+        if (!isShowingMacroSettings(selectedProfile) || settingsMacroDraft == null
+                || !settingsMacroDraft.hasChanges(selectedProfile)) return false;
+        showSettingsDecisionPanel(uiString(R.string.macro_settings_leave_title),
+                uiString(R.string.macro_settings_leave_hint), null, null,
+                uiString(R.string.macro_settings_discard_and_return), () -> {
+                    settingsMacroDraft = null;
+                    macroSettingsView = null;
+                    afterDiscard.run();
+                });
+        return true;
+    }
+
+    private void saveMacroSettings(GameProfile profile) {
+        MacroSettingsDraft draft = settingsMacroDraft;
+        if (!isShowingMacroSettings(profile) || draft == null || !draft.hasChanges(profile)) return;
+        if (!draft.applyTo(profile, draftWidgetLayout)) {
+            showErrorAction(uiString(R.string.macro_settings_layout_changed));
+            return;
+        }
+        ProfileStore.saveProfiles(this, profiles);
+        if (macroSettingsView != null) macroSettingsView.refreshSaveState();
+        showAction(uiString(R.string.settings_section_saved, settingsSectionTitle()));
+        updateBridgeStatus();
+    }
+
+    private void openLayoutFromMacroSettings(GameProfile profile) {
+        if (!isShowingMacroSettings(profile)
+                || confirmDiscardMacroSettings(() -> openLayoutFromMacroSettings(profile))) return;
+        settingsMacroDraft = null;
+        macroSettingsView = null;
+        activeScreen = SCREEN_MAIN;
+        editableWidgetLayout();
+        rebuildContent();
+        showWidgetGridEditor();
+    }
+
+    private void showMacroSettingsProtection(GameProfile profile) {
+        MacroSettingsDraft draft = settingsMacroDraft;
+        if (!isShowingMacroSettings(profile) || draft == null) return;
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setPadding(dp(16), dp(12), dp(16), dp(10));
+        shell.setBackground(HeimdallUi.settingsContentPanel(this, HeimdallUi.RADIUS_PANEL));
+        shell.addView(text(uiString(R.string.macro_settings_mapping_title),
+                HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true),
+                new LinearLayout.LayoutParams(-1, dp(36)));
+        SettingsSwitch protection = new SettingsSwitch(this);
+        UiText.setText(protection, R.string.macro_settings_protect_thor_mapping);
+        protection.setChecked(draft.protectMapping);
+        protection.setOnCheckedChangeListener((button, checked) -> {
+            draft.protectMapping = checked;
+            if (macroSettingsView != null) macroSettingsView.refreshSaveState();
+        });
+        shell.addView(protection, new LinearLayout.LayoutParams(-1, -2));
+        addSettingsHelp(shell, uiString(R.string.macro_settings_protect_thor_mapping_help));
+        PanelOverlay[] holder = new PanelOverlay[1];
+        LinearLayout actions = settingsActionRow(shell);
+        actions.addView(editorButton(uiString(R.string.common_back), () -> {
+            if (holder[0] != null) dismissPanelAnimated(holder[0]);
+        }));
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                settingsOverlayWidth(620), -2, Gravity.CENTER);
+        holder[0] = showPanelOverlay(shell, params, null);
+    }
+
+    private void openMacroSettingsPicker(GameProfile profile, String itemId) {
+        if (!isShowingMacroSettings(profile)) return;
+        WidgetLayout.Item group = profile.safeWidgetLayout().findItemById(itemId);
+        if (group == null || !WidgetLayout.TYPE_MACRO_GROUP.equals(group.type)) {
+            showErrorAction(uiString(R.string.macro_settings_layout_changed));
+            return;
+        }
+        showMacroPicker(group, false);
+    }
+
+    private void addMacroPickerFilter(LinearLayout filters, int label, boolean selected, Runnable open) {
+        Button filter = editorButton(uiString(label), () -> {
+            if (!selected) open.run();
+        });
+        HeimdallUi.applyChoiceButton(this, filter, selected);
+        filters.addView(filter);
+    }
+
+    private boolean isShowingHomeLayoutSettings(GameProfile profile) {
+        return selectedProfile == profile && activeScreen == SCREEN_SETTINGS
+                && activeSettingsSection == SETTINGS_LAYOUT;
+    }
+
+    private void openHomeLayoutEditor(GameProfile profile, WidgetLayout layout) {
+        if (!isShowingHomeLayoutSettings(profile)) return;
+        if (layout != null) draftWidgetLayout = layout;
+        else editableWidgetLayout();
         activeScreen = SCREEN_MAIN;
         rebuildContent();
-        showAction(getString(R.string.grid_layout_previewed));
+        showWidgetGridEditor();
     }
 
     private void setTouchpadModeFromSettings(String mode) {
@@ -8848,140 +9627,115 @@ public class AssistantActivity extends Activity {
 
     private String settingsSectionTitle() {
         if (activeSettingsSection == SETTINGS_ABOUT) {
-            return getString(R.string.settings_category_about);
+            return uiString(R.string.settings_category_about);
         }
         if (activeSettingsSection == SETTINGS_GETTING_STARTED) {
-            return getString(R.string.settings_category_getting_started);
+            return uiString(R.string.settings_category_getting_started);
         }
         if (activeSettingsSection == SETTINGS_LAYOUT) {
-            return getString(R.string.settings_category_main);
+            return uiString(R.string.settings_category_main);
         }
         if (activeSettingsSection == SETTINGS_TOUCHPAD) {
-            return getString(R.string.settings_category_controls);
+            return uiString(R.string.settings_category_controls);
         }
         if (activeSettingsSection == SETTINGS_MACRO) {
-            return getString(R.string.settings_category_macros);
+            return uiString(R.string.settings_category_macros);
         }
         if (activeSettingsSection == SETTINGS_MAGNIFIER) {
-            return getString(R.string.settings_category_magnifier);
+            return uiString(R.string.settings_category_magnifier);
         }
         if (activeSettingsSection == SETTINGS_TRANSLATION) {
-            return getString(R.string.settings_category_translation);
+            return uiString(R.string.ai_service_title);
         }
         if (activeSettingsSection == SETTINGS_INPUT) {
-            return getString(R.string.settings_category_connection);
+            return uiString(R.string.settings_category_connection);
         }
         if (activeSettingsSection == SETTINGS_APPEARANCE) {
-            return getString(R.string.settings_category_appearance);
+            return uiString(R.string.settings_category_appearance);
         }
         if (activeSettingsSection == SETTINGS_DIAGNOSTICS) {
-            return getString(R.string.settings_category_diagnostics);
+            return uiString(R.string.settings_category_diagnostics);
         }
-        return getString(R.string.settings_category_profile_center);
+        return uiString(R.string.settings_category_profile_center);
     }
 
     private String settingsSectionSummary() {
         if (activeSettingsSection == SETTINGS_ABOUT) {
-            return getString(R.string.about_summary);
+            return uiString(R.string.about_summary);
         }
         if (activeSettingsSection == SETTINGS_GETTING_STARTED) {
-            return getString(R.string.settings_summary_getting_started);
+            return uiString(R.string.settings_summary_getting_started);
         }
         if (activeSettingsSection == SETTINGS_LAYOUT) {
-            return getString(hasUnsavedWidgetLayout()
+            return uiString(hasUnsavedWidgetLayout()
                     ? R.string.settings_summary_layout_draft
                     : R.string.settings_summary_layout_saved);
         }
         if (activeSettingsSection == SETTINGS_TOUCHPAD) {
-            return getString(R.string.settings_summary_touchpad);
+            return uiString(R.string.settings_summary_touchpad);
         }
         if (activeSettingsSection == SETTINGS_MACRO) {
-            return getString(R.string.settings_summary_macros);
+            return uiString(R.string.settings_summary_macros);
         }
         if (activeSettingsSection == SETTINGS_MAGNIFIER) {
-            WidgetLayout.Item draft = ensureSettingsMagnifierDraft();
+            PortalSettingsDraft.Entry draft = ensurePortalSettingsDraft().selected();
             if (draft == null) {
-                return getString(R.string.settings_summary_magnifier_missing);
+                return uiString(R.string.settings_summary_magnifier_missing);
             }
-            return getString(R.string.settings_summary_magnifier);
+            return uiString(R.string.settings_summary_magnifier);
         }
         if (activeSettingsSection == SETTINGS_TRANSLATION) {
-            return getString(R.string.settings_summary_translation);
+            return uiString(R.string.ai_service_summary);
         }
         if (activeSettingsSection == SETTINGS_INPUT) {
-            return getString(R.string.settings_summary_connection);
+            return uiString(R.string.settings_summary_connection);
         }
         if (activeSettingsSection == SETTINGS_APPEARANCE) {
-            return getString(R.string.settings_summary_appearance);
+            return uiString(R.string.settings_summary_appearance);
         }
         if (activeSettingsSection == SETTINGS_DIAGNOSTICS) {
-            return getString(R.string.settings_summary_diagnostics);
+            return uiString(R.string.settings_summary_diagnostics);
         }
-        return getString(R.string.settings_summary_profile);
+        return uiString(R.string.settings_summary_profile);
     }
 
     private void resetActiveSettingsSection() {
         if (activeSettingsSection == SETTINGS_LAYOUT) {
             draftWidgetLayout = WidgetLayout.defaultLayout();
-            showDebugAction(getString(R.string.grid_layout_reset_preview));
+            showDebugAction(uiString(R.string.grid_layout_reset_preview));
             refreshSettingsContent();
             return;
         } else if (activeSettingsSection == SETTINGS_TOUCHPAD) {
             settingsTouchpadDraft = new TouchpadSettings();
             settingsTouchpadMode = settingsTouchpadDraft.mode;
             clearSettingsTouchpadInputs();
-            showDebugAction(getString(R.string.settings_reset_touchpad_draft));
-            refreshSettingsContent();
-            return;
-        } else if (activeSettingsSection == SETTINGS_MACRO) {
-            resetMacroModulesToDefault();
-            settingsMacroMappingProtectionDraft = true;
-            settingsMacroMappingProtectionInput = null;
-            showDebugAction(getString(R.string.settings_reset_macro_draft));
-            refreshSettingsContent();
-            return;
-        } else if (activeSettingsSection == SETTINGS_MAGNIFIER) {
-            WidgetLayout.Item current = settingsMagnifierItemId == null
-                    ? selectedProfile.safeWidgetLayout().findItem(WidgetLayout.TYPE_MAGNIFIER)
-                    : selectedProfile.safeWidgetLayout().findItemById(settingsMagnifierItemId);
-            settingsMagnifierDraft = current == null ? null : current.copy();
-            settingsMagnifierDirtyMask = 0;
-            if (settingsMagnifierDraft != null) {
-                settingsMagnifierDraft.magnifierFps = 30;
-                settingsMagnifierDraft.magnifierScaleMode = WidgetLayout.MAGNIFIER_SCALE_FILL;
-                settingsMagnifierDraft.magnifierMode = WidgetLayout.MAGNIFIER_MODE_VIEW;
-                settingsMagnifierDraft.magnifierShape =
-                        WidgetLayout.MAGNIFIER_SHAPE_RECTANGLE;
-                settingsMagnifierDraft.magnifierZoom = 1f;
-                settingsMagnifierDirtyMask = MAGNIFIER_DIRTY_FPS
-                        | MAGNIFIER_DIRTY_MODE
-                        | MAGNIFIER_DIRTY_SHAPE
-                        | MAGNIFIER_DIRTY_ZOOM;
-            }
-            showDebugAction(getString(R.string.settings_reset_magnifier_draft));
+            showDebugAction(uiString(R.string.settings_reset_touchpad_draft));
             refreshSettingsContent();
             return;
         } else if (activeSettingsSection == SETTINGS_TRANSLATION) {
             settingsTranslationProviderDraft = TranslationSettingsStore.load(this);
-            showDebugAction(getString(R.string.settings_reset_translation_draft));
+            settingsGuideAiDraft = null;
+            showDebugAction(uiString(R.string.settings_reset_translation_draft));
             refreshSettingsContent();
             return;
         } else if (activeSettingsSection == SETTINGS_APPEARANCE) {
             settingsThemeDraft = HeimdallUi.THEME_HEIMDALL_BLUE;
+            if (settingsAppearanceTab == AppearanceSettingsView.MY_THEMES) {
+                settingsAppearanceTab = AppearanceSettingsView.BUILT_IN;
+            }
             settingsPerformanceCompatibilityDraft = false;
-            showDebugAction(getString(R.string.settings_reset_appearance_draft));
+            showDebugAction(uiString(R.string.settings_reset_appearance_draft));
             refreshSettingsContent();
             return;
         }
         ProfileStore.saveProfiles(this, profiles);
         parkKeyboardInputSessionIfUnused();
-        showDebugAction(getString(R.string.settings_section_reset, settingsSectionTitle()));
+        showDebugAction(uiString(R.string.settings_section_reset, settingsSectionTitle()));
         refreshSettingsContent();
     }
 
     private void saveActiveSettingsSection() {
         boolean savingLayout = activeSettingsSection == SETTINGS_LAYOUT;
-        boolean magnifierShapeChanged = false;
         if (activeSettingsSection == SETTINGS_LAYOUT && draftWidgetLayout != null) {
             selectedProfile.widgetLayout = draftWidgetLayout.copy();
             draftWidgetLayout = null;
@@ -9003,34 +9757,20 @@ public class AssistantActivity extends Activity {
             closeVirtualMouseDispatcherIfUnused();
             settingsTouchpadDraft = null;
         }
-        if (activeSettingsSection == SETTINGS_MACRO) {
-            applySettingsMacroModuleInputs();
-            if (settingsMacroMappingProtectionInput != null) {
-                settingsMacroMappingProtectionDraft =
-                        settingsMacroMappingProtectionInput.isChecked();
-            }
-            selectedProfile.protectThorMappingDuringEnhancedTouch =
-                    settingsMacroMappingProtectionDraft == null
-                            || settingsMacroMappingProtectionDraft;
-            if (draftWidgetLayout != null) {
-                selectedProfile.widgetLayout = draftWidgetLayout.copy();
-                draftWidgetLayout = null;
-            }
-        }
-        if (activeSettingsSection == SETTINGS_MAGNIFIER) {
-            magnifierShapeChanged = applySettingsMagnifierDraft();
-            settingsMagnifierDraft = null;
-            settingsMagnifierDirtyMask = 0;
-        }
         if (activeSettingsSection == SETTINGS_TRANSLATION) {
             if (!applySettingsTranslationDraft()) return;
-            showDebugAction(getString(R.string.settings_section_saved,
+            showDebugAction(uiString(R.string.settings_section_saved,
                     settingsSectionTitle()));
             refreshSettingsContent();
             return;
         }
         if (activeSettingsSection == SETTINGS_PROFILE) {
             applyProfileSettingsInputs();
+            if (settingsAutoSwitchDraft != null) {
+                ForegroundAppTracker.setEnabled(this, settingsAutoSwitchDraft);
+                settingsAutoSwitchDraft = null;
+                updateProfileAwarenessRegistration();
+            }
             if (settingsDesktopProfileInput != null) {
                 String selectedId = selectedProfile.safeProfileId();
                 String savedId = ProfileStore.loadDesktopProfileId(this);
@@ -9043,14 +9783,28 @@ public class AssistantActivity extends Activity {
         }
         boolean themeChanged = activeSettingsSection == SETTINGS_APPEARANCE;
         if (themeChanged) {
-            selectedProfile.setThemeId(settingsThemeDraft);
-            settingsThemeDraft = selectedProfile.effectiveThemeId(
-                    HeimdallUi.globalTheme(this));
-            HeimdallUi.setTheme(this, settingsThemeDraft);
-            HeimdallUi.setActiveProfileTheme(settingsThemeDraft);
-            ThemeJoystickLighting.syncIfEnabled(this);
-            boolean compatibilityEnabled =
-                    Boolean.TRUE.equals(settingsPerformanceCompatibilityDraft);
+            if (hasAppearanceThemeChange()) {
+                settingsThemeDraft = HeimdallUi.effectiveThemeId(this, settingsThemeDraft);
+                selectedProfile.setThemeId(settingsThemeDraft);
+                HeimdallUi.setTheme(this, settingsThemeDraft);
+                HeimdallUi.setActiveProfileTheme(settingsThemeDraft);
+            }
+            if (Boolean.FALSE.equals(settingsJoystickLightingDraft)) {
+                ThemeJoystickLighting.setEnabled(this, false);
+            }
+            if (settingsJoystickBrightnessDraft != null) {
+                ThemeJoystickLighting.setBrightnessPercent(this, settingsJoystickBrightnessDraft);
+            }
+            if (Boolean.TRUE.equals(settingsJoystickLightingDraft)) {
+                ThemeJoystickLighting.setEnabled(this, true);
+            } else {
+                ThemeJoystickLighting.syncIfEnabled(this);
+            }
+            settingsJoystickLightingDraft = null;
+            settingsJoystickBrightnessDraft = null;
+            boolean compatibilityEnabled = settingsPerformanceCompatibilityDraft == null
+                    ? ThorPerformanceCompatibility.isEnabled(this)
+                    : settingsPerformanceCompatibilityDraft;
             ThorPerformanceCompatibility.setEnabled(this, compatibilityEnabled);
             thorPerformanceCompatibility.apply(this, compatibilityEnabled
                     || DebugPerformanceDiagnostics.isCompositionProbe());
@@ -9059,38 +9813,22 @@ public class AssistantActivity extends Activity {
         ProfileStore.saveProfiles(this, profiles);
         parkKeyboardInputSessionIfUnused();
         showDebugAction(savingLayout
-                ? getString(R.string.grid_layout_saved)
-                : getString(R.string.settings_section_saved, settingsSectionTitle()));
+                ? uiString(R.string.grid_layout_saved)
+                : uiString(R.string.settings_section_saved, settingsSectionTitle()));
         updateBridgeStatus();
-        if (themeChanged || magnifierShapeChanged) {
+        if (themeChanged) {
             rebuildContent();
         } else {
             refreshSettingsContent();
         }
     }
 
-    private void resetMacroModulesToDefault() {
-        WidgetLayout layout = editableWidgetLayout();
-        int start = 0;
-        for (WidgetLayout.Item item : layout.items) {
-            if (WidgetLayout.TYPE_MACRO_GROUP.equals(item.type)) {
-                item.macroStart = start;
-                item.macroCount = 4;
-                item.macroColumns = 2;
-                item.macroRows = 2;
-                item.macroRightHandPriority = true;
-                item.macroIconOnly = false;
-                start += item.macroCount;
-            }
-        }
-    }
-
     private void showWidgetLayoutPresetPicker() {
         String[] labels = {
-                getString(R.string.grid_preset_balanced),
-                getString(R.string.grid_preset_controls),
-                getString(R.string.grid_preset_macros),
-                getString(R.string.grid_preset_edit)
+                uiString(R.string.grid_preset_balanced),
+                uiString(R.string.grid_preset_controls),
+                uiString(R.string.grid_preset_macros),
+                uiString(R.string.grid_preset_edit)
         };
         final AlertDialog[] holder = new AlertDialog[1];
         LinearLayout shell = new LinearLayout(this);
@@ -9101,7 +9839,7 @@ public class AssistantActivity extends Activity {
                 : HeimdallUi.glassSurface(this, ThemeGlassColors.OVERLAY,
                         HeimdallUi.RADIUS_PANEL, HeimdallUi.STROKE_SELECTED));
 
-        TextView title = text(getString(R.string.grid_preset_title),
+        TextView title = text(uiString(R.string.grid_preset_title),
                 HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true);
         shell.addView(title, new LinearLayout.LayoutParams(-1, dp(40)));
 
@@ -9124,7 +9862,7 @@ public class AssistantActivity extends Activity {
         dividerParams.setMargins(0, dp(6), 0, dp(4));
         shell.addView(divider, dividerParams);
 
-        Button cancel = editorButton(getString(R.string.common_cancel),
+        Button cancel = editorButton(uiString(R.string.common_cancel),
                 () -> dismissDialog(holder));
         shell.addView(cancel, new LinearLayout.LayoutParams(-1, dp(48)));
 
@@ -9158,66 +9896,30 @@ public class AssistantActivity extends Activity {
         }
         activeScreen = SCREEN_MAIN;
         rebuildContent();
-        showAction(getString(R.string.grid_preset_previewed,
+        showAction(uiString(R.string.grid_preset_previewed,
                 widgetLayoutPresetLabel(currentWidgetLayout().preset)));
     }
 
     private String widgetLayoutPresetLabel(String preset) {
         if (WidgetLayout.PRESET_FPS.equals(preset)) {
-            return getString(R.string.grid_preset_name_controls);
+            return uiString(R.string.grid_preset_name_controls);
         }
         if (WidgetLayout.PRESET_MACRO_FOCUS.equals(preset)) {
-            return getString(R.string.grid_preset_name_macros);
+            return uiString(R.string.grid_preset_name_macros);
         }
         if (WidgetLayout.PRESET_CUSTOM.equals(preset)) {
-            return getString(R.string.grid_preset_name_custom);
+            return uiString(R.string.grid_preset_name_custom);
         }
-        return getString(R.string.grid_preset_name_balanced);
+        return uiString(R.string.grid_preset_name_balanced);
     }
 
     private void showWidgetGridEditor() {
-        if (widgetGridDialog != null && widgetGridDialog.isShowing()) {
-            widgetGridDialog.dismiss();
-        }
+        if (widgetGridDialog != null && widgetGridDialog.isShowing()) return;
         normalizeGridEditorLayout();
-        LinearLayout editor = new LinearLayout(this);
-        editor.setOrientation(LinearLayout.VERTICAL);
-        editor.setPadding(dp(16), dp(12), dp(16), dp(18));
-        editor.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
-        editor.setBackgroundColor(HeimdallUi.background(this));
-        applySystemGestureExclusion(editor);
-
-        LinearLayout titleRow = new LinearLayout(this);
-        titleRow.setOrientation(LinearLayout.HORIZONTAL);
-        titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        titleRow.setPadding(dp(4), 0, dp(2), 0);
-        editor.addView(titleRow, new LinearLayout.LayoutParams(-1, dp(32)));
-
-        TextView title = text(getString(R.string.grid_editor_title,
-                WidgetGridEditor.COLUMNS, WidgetGridEditor.ROWS), 13, TEXT, true);
-        title.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        titleRow.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
-
-        Button closeButton = gridCloseButton(() -> {
-            if (widgetGridDialog != null) {
-                widgetGridDialog.dismiss();
-            }
-        });
-        closeButton.setContentDescription(getString(R.string.grid_editor_close));
-        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(dp(36), dp(24));
-        closeParams.setMargins(0, dp(5), 0, dp(3));
-        titleRow.addView(closeButton, closeParams);
-
-        TextView help = text(getString(R.string.grid_editor_help), 10, MUTED, false);
-        help.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        help.setPadding(dp(4), 0, 0, 0);
-        editor.addView(help, new LinearLayout.LayoutParams(-1, dp(18)));
-
-        TextView gridSizeHint = text("", HeimdallUi.TYPE_META, MUTED, false);
-        gridSizeHint.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        gridSizeHint.setPadding(dp(4), 0, 0, 0);
-        gridSizeHint.setVisibility(View.GONE);
-        editor.addView(gridSizeHint, new LinearLayout.LayoutParams(-1, dp(26)));
+        GameProfile editingProfile = selectedProfile;
+        WidgetGridEditorPanel panel = new WidgetGridEditorPanel(this,
+                nonEmpty(editingProfile.name, uiString(R.string.common_profile_fallback)));
+        applySystemGestureExclusion(panel);
 
         WidgetGridEditor gridEditor = new WidgetGridEditor(this, new WidgetGridEditor.Host() {
             @Override
@@ -9236,120 +9938,79 @@ public class AssistantActivity extends Activity {
             }
 
             @Override
-            public void ensureMacroCapacity(int requiredCount) {
-                AssistantActivity.this.ensureMacroCapacity(requiredCount);
-            }
-
-            @Override
             public void showDebug(String message) {
-                showDebugAction(message);
+                panel.setDraftDirty(hasUnsavedWidgetLayout());
+                panel.setFeedback(message, false);
             }
 
             @Override
             public void showError(String message) {
+                panel.setFeedback(message, true);
                 showErrorAction(message);
             }
 
             @Override
             public void onSelectionChanged(WidgetLayout.Item item) {
-                if (item == null || !WidgetLayout.TYPE_QUICK_ACTIONS.equals(item.type)
-                        || !item.safeQuickActions().mediaControls) {
-                    gridSizeHint.setVisibility(View.GONE);
-                    return;
-                }
-                int[] minimum = quickActionsSuggestedGrid(item, item.safeQuickActions());
-                gridSizeHint.setText(minimum == null
-                        ? getString(R.string.quick_actions_resize_required)
-                        : getString(R.string.quick_actions_grid_hint,
-                                minimum[0], minimum[1], item.w, item.h));
-                gridSizeHint.setTextColor(quickActionsFitGridItem(item)
-                        ? MUTED : HeimdallUi.semanticColor(AssistantActivity.this,
-                                HeimdallUi.SEMANTIC_WARNING));
-                gridSizeHint.setVisibility(View.VISIBLE);
+                updateGridEditorSelection(panel, item);
             }
         });
         applySystemGestureExclusion(gridEditor);
-        editor.addView(gridEditor, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout controlTypes = new LinearLayout(this);
-        controlTypes.setOrientation(LinearLayout.HORIZONTAL);
-        controlTypes.setVisibility(View.GONE);
-        controlTypes.setPadding(dp(4), dp(2), dp(4), dp(2));
-        controlTypes.setBackground(HeimdallUi.isFreyaFamily(this)
-                ? HeimdallUi.cncShallowInset(this, 10)
-                : HeimdallUi.glassSurface(this, ThemeGlassColors.FIELD, 10, 1));
-        editor.addView(controlTypes, new LinearLayout.LayoutParams(-1, dp(48)));
-
-        Button addMacro = editorButton(getString(R.string.grid_editor_control_type_macro), () -> {
-            gridEditor.addWidget(WidgetLayout.TYPE_MACRO_GROUP);
-            controlTypes.setVisibility(View.GONE);
-        });
-        HeimdallUi.applyChoiceButton(this, addMacro, false);
-        controlTypes.addView(addMacro);
-        Button addKeyboardPad = editorButton(
-                getString(R.string.grid_editor_control_type_keyboard_pad), () -> {
-                    gridEditor.addWidget(WidgetLayout.TYPE_KEYBOARD_PAD);
-                    controlTypes.setVisibility(View.GONE);
-                });
-        HeimdallUi.applyChoiceButton(this, addKeyboardPad, false);
-        controlTypes.addView(addKeyboardPad);
-
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        editor.addView(actions, new LinearLayout.LayoutParams(-1, dp(38)));
-        actions.addView(editorButton(getString(R.string.grid_editor_add_control), () ->
-                controlTypes.setVisibility(controlTypes.getVisibility() == View.VISIBLE
-                        ? View.GONE : View.VISIBLE)));
-        actions.addView(editorButton(getString(R.string.grid_editor_add_touch),
-                () -> gridEditor.addWidget(WidgetLayout.TYPE_TOUCHPAD)));
-        actions.addView(editorButton(getString(R.string.grid_editor_add_magnifier),
-                () -> gridEditor.addWidget(WidgetLayout.TYPE_MAGNIFIER)));
-        Button addTranslation = editorButton(
-                getString(R.string.grid_editor_add_translation),
-                () -> gridEditor.addWidget(WidgetLayout.TYPE_TRANSLATION));
-        addTranslation.setSingleLine(true);
-        addTranslation.setPadding(dp(2), 0, dp(2), 0);
-        actions.addView(addTranslation);
-        actions.addView(editorButton(getString(R.string.grid_editor_add_hardware_monitor),
-                () -> gridEditor.addWidget(WidgetLayout.TYPE_HARDWARE_MONITOR)));
-        actions.addView(editorButton(getString(R.string.grid_editor_add_canvas),
-                () -> gridEditor.addWidget(WidgetLayout.TYPE_CANVAS)));
-        actions.addView(editorButton(getString(R.string.grid_editor_add_quick_actions),
-                () -> gridEditor.addWidget(WidgetLayout.TYPE_QUICK_ACTIONS)));
-
-        LinearLayout editActions = new LinearLayout(this);
-        editActions.setOrientation(LinearLayout.HORIZONTAL);
-        editor.addView(editActions, new LinearLayout.LayoutParams(-1, dp(38)));
-        editActions.addView(editorButton(getString(R.string.grid_editor_copy),
-                gridEditor::duplicateSelectedWidget));
-        editActions.addView(editorButton(getString(R.string.grid_editor_delete),
-                gridEditor::deleteSelectedWidget));
-        editActions.addView(editorButton(getString(R.string.grid_editor_reset),
-                gridEditor::resetPreview));
-
-        widgetGridDialog = new AlertDialog.Builder(this)
-                .setView(editor)
-                .create();
-        widgetGridDialog.setCancelable(false);
-        widgetGridDialog.setCanceledOnTouchOutside(false);
-        widgetGridDialog.setOnDismissListener(dialog -> {
-            rebuildContent();
-            if (widgetGridDialog == dialog) {
-                widgetGridDialog = null;
+        AlertDialog dialog = new AlertDialog.Builder(this).setView(panel).create();
+        widgetGridDialog = dialog;
+        panel.bindEditor(gridEditor, () -> {
+            if (editingProfile != selectedProfile || widgetGridDialog != dialog) return;
+            if (commitWidgetLayoutDraft(message -> panel.setFeedback(message, true))) {
+                panel.setDraftDirty(false);
+                panel.setFeedback(uiString(R.string.grid_layout_saved), false);
+                gridEditor.invalidate();
             }
+        }, dialog::dismiss, () -> {
+            if (editingProfile != selectedProfile || widgetGridDialog != dialog) return;
+            draftWidgetLayout = null;
+            dialog.dismiss();
+            showAction(uiString(R.string.grid_draft_discarded));
         });
-        Window window = widgetGridDialog.getWindow();
+        panel.setDraftDirty(hasUnsavedWidgetLayout());
+
+        dialog.setCancelable(false);
+        dialog.setCanceledOnTouchOutside(false);
+        dialog.setOnDismissListener(dismissed -> {
+            if (widgetGridDialog == dialog) widgetGridDialog = null;
+            rebuildContent();
+        });
+        Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                     | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         }
-        widgetGridDialog.show();
+        dialog.show();
         if (window != null) {
             window.getDecorView().setPadding(0, 0, 0, 0);
             applySystemGestureExclusion(window.getDecorView());
-            window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+            window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT);
         }
+    }
+
+    private void updateGridEditorSelection(WidgetGridEditorPanel panel, WidgetLayout.Item item) {
+        if (item == null) {
+            panel.setSelection(null, "", false);
+            panel.setSelectionHint("");
+            return;
+        }
+        panel.setSelection(item, WidgetGridEditor.widgetTypeLabel(this, item.type),
+                WidgetGridEditor.canDuplicate(item));
+        if (!WidgetLayout.TYPE_QUICK_ACTIONS.equals(item.type)
+                || !item.safeQuickActions().mediaControls) {
+            panel.setSelectionHint("");
+            return;
+        }
+        int[] minimum = quickActionsSuggestedGrid(item, item.safeQuickActions());
+        panel.setSelectionHint(minimum == null
+                ? uiString(R.string.quick_actions_resize_required)
+                : uiString(R.string.quick_actions_grid_hint, minimum[0], minimum[1], item.w, item.h));
     }
 
     private void normalizeGridEditorLayout() {
@@ -9362,40 +10023,40 @@ public class AssistantActivity extends Activity {
     private String inputDiagnosticText(InputBackendDiagnostics.Snapshot snapshot) {
         boolean shizukuReady = ShizukuNativeController.isReady();
         String shizuku = snapshot.shizukuInstalled
-                ? getString(R.string.diagnostic_detected_value, snapshot.shizukuPackageName)
-                : getString(R.string.diagnostic_not_detected);
+                ? uiString(R.string.diagnostic_detected_value, snapshot.shizukuPackageName)
+                : uiString(R.string.diagnostic_not_detected);
         String root = snapshot.suFound
-                ? getString(R.string.diagnostic_possible_value, snapshot.suPath)
-                : getString(R.string.diagnostic_not_detected);
-        return getString(R.string.diagnostic_backend_title) + "\n"
-                + getString(R.string.diagnostic_accessibility, yesNo(snapshot.accessibilityReady)) + "\n"
-                + getString(R.string.diagnostic_controller,
+                ? uiString(R.string.diagnostic_possible_value, snapshot.suPath)
+                : uiString(R.string.diagnostic_not_detected);
+        return uiString(R.string.diagnostic_backend_title) + "\n"
+                + uiString(R.string.diagnostic_accessibility, yesNo(snapshot.accessibilityReady)) + "\n"
+                + uiString(R.string.diagnostic_controller,
                 NativeGamepadPath.statusLabel(this, shizukuReady)) + "\n"
                 + NativeGamepadPath.debugLabel(this, shizukuReady) + "\n"
-                + getString(R.string.diagnostic_shizuku, shizuku) + "\n"
-                + getString(R.string.diagnostic_shizuku_status,
+                + uiString(R.string.diagnostic_shizuku, shizuku) + "\n"
+                + uiString(R.string.diagnostic_shizuku_status,
                 ShizukuNativeController.statusLabel()) + "\n"
-                + getString(R.string.diagnostic_root, root) + "\n"
-                + getString(R.string.diagnostic_uinput, uinputDiagnosticLabel(snapshot)) + "\n"
-                + getString(R.string.diagnostic_uinput_open,
+                + uiString(R.string.diagnostic_root, root) + "\n"
+                + uiString(R.string.diagnostic_uinput, uinputDiagnosticLabel(snapshot)) + "\n"
+                + uiString(R.string.diagnostic_uinput_open,
                 yesNo(snapshot.uinputOpenProbeOk), snapshot.uinputOpenProbeMessage) + "\n"
-                + getString(R.string.diagnostic_recommendation, snapshot.recommendedRoute);
+                + uiString(R.string.diagnostic_recommendation, snapshot.recommendedRoute);
     }
 
     private String uinputDiagnosticLabel(InputBackendDiagnostics.Snapshot snapshot) {
         if (!snapshot.uinputExists) {
-            return getString(R.string.diagnostic_not_detected);
+            return uiString(R.string.diagnostic_not_detected);
         }
-        String direct = getString(R.string.diagnostic_uinput_direct,
+        String direct = uiString(R.string.diagnostic_uinput_direct,
                 yesNo(snapshot.uinputReadable), yesNo(snapshot.uinputWritable));
         if (ShizukuNativeController.isReady()) {
-            return getString(R.string.diagnostic_uinput_shizuku, direct);
+            return uiString(R.string.diagnostic_uinput_shizuku, direct);
         }
         return direct;
     }
 
     private String yesNo(boolean value) {
-        return getString(value ? R.string.common_yes : R.string.common_no);
+        return uiString(value ? R.string.common_yes : R.string.common_no);
     }
 
     private void showMapPanel() {
@@ -9408,12 +10069,12 @@ public class AssistantActivity extends Activity {
             return;
         }
         if (mode == MAP_VIEW_LOCAL && selectedLocalMap() == null) {
-            showErrorAction(getString(R.string.map_select_local_first));
+            showErrorAction(uiString(R.string.map_select_local_first));
             return;
         }
         if (mode == MAP_VIEW_INTERACTIVE
                 && normalizeInteractiveMapUrl(selectedProfile.interactiveMapUrl).length() == 0) {
-            showErrorAction(getString(R.string.map_add_interactive_first));
+            showErrorAction(uiString(R.string.map_add_interactive_first));
             return;
         }
         if (mode == MAP_VIEW_INTERACTIVE && activeMapWebView != null) {
@@ -9458,16 +10119,16 @@ public class AssistantActivity extends Activity {
                 Math.max(dp(2400), getResources().getDisplayMetrics().widthPixels * 3));
         activeLocalMapBitmap = bitmap;
         if (bitmap == null) {
-            TextView error = text(getString(R.string.map_read_error),
+            TextView error = text(uiString(R.string.map_read_error),
                     14, HeimdallUi.semanticColor(this, HeimdallUi.SEMANTIC_ERROR), false);
             error.setGravity(Gravity.CENTER);
             root.addView(error, new FrameLayout.LayoutParams(-1, -1));
             LinearLayout errorToolbar = fullscreenMapToolbar(
-                    nonEmpty(map.title, getString(R.string.map_local)));
+                    nonEmpty(map.title, uiString(R.string.map_local)));
             addMapIconTool(errorToolbar, R.drawable.ic_open_external,
-                    getString(R.string.common_open_external), this::openProfileMap);
+                    uiString(R.string.common_open_external), this::openProfileMap);
             addMapIconTool(errorToolbar, R.drawable.ic_fullscreen_exit,
-                    getString(R.string.common_exit_fullscreen), this::closeMapFullscreen);
+                    uiString(R.string.common_exit_fullscreen), this::closeMapFullscreen);
             installFullscreenMapControls(root, errorToolbar, error);
             return;
         }
@@ -9478,13 +10139,13 @@ public class AssistantActivity extends Activity {
         root.addView(viewer, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout toolbar = fullscreenMapToolbar(
-                nonEmpty(map.title, getString(R.string.map_local)));
+                nonEmpty(map.title, uiString(R.string.map_local)));
         addMapIconTool(toolbar, R.drawable.ic_refresh,
-                getString(R.string.map_reset_zoom), viewer::resetZoom);
+                uiString(R.string.map_reset_zoom), viewer::resetZoom);
         addMapIconTool(toolbar, R.drawable.ic_open_external,
-                getString(R.string.common_open_external), this::openProfileMap);
+                uiString(R.string.common_open_external), this::openProfileMap);
         addMapIconTool(toolbar, R.drawable.ic_fullscreen_exit,
-                getString(R.string.common_exit_fullscreen), this::closeMapFullscreen);
+                uiString(R.string.common_exit_fullscreen), this::closeMapFullscreen);
         installFullscreenMapControls(root, toolbar, viewer);
     }
 
@@ -9492,28 +10153,28 @@ public class AssistantActivity extends Activity {
         LinearLayout toolbar = interactiveMapToolbar();
         addInteractiveMapLoadIndicator(toolbar, true);
         addMapIconTool(toolbar, R.drawable.ic_arrow_back,
-                getString(R.string.common_previous), () -> {
+                uiString(R.string.common_previous), () -> {
             if (activeMapWebView != null && activeMapWebView.canGoBack()) {
                 activeMapWebView.goBack();
             }
         });
         addMapIconTool(toolbar, R.drawable.ic_arrow_forward,
-                getString(R.string.common_next), () -> {
+                uiString(R.string.common_next), () -> {
             if (activeMapWebView != null && activeMapWebView.canGoForward()) {
                 activeMapWebView.goForward();
             }
         });
         addMapIconTool(toolbar, R.drawable.ic_refresh,
-                getString(R.string.common_refresh), () -> {
+                uiString(R.string.common_refresh), () -> {
             if (activeMapWebView != null) {
                 activeMapWebView.reload();
             }
         });
         addInteractiveMapBrowserTools(toolbar);
         addMapIconTool(toolbar, R.drawable.ic_open_external,
-                getString(R.string.common_open_external), this::openInteractiveMapExternally);
+                uiString(R.string.common_open_external), this::openInteractiveMapExternally);
         addMapIconTool(toolbar, R.drawable.ic_fullscreen_exit,
-                getString(R.string.common_exit_fullscreen), this::closeMapFullscreen);
+                uiString(R.string.common_exit_fullscreen), this::closeMapFullscreen);
         compactFullscreenInteractiveToolbar(toolbar);
 
         try {
@@ -9524,7 +10185,7 @@ public class AssistantActivity extends Activity {
         } catch (Exception ex) {
             activeMapWebView = null;
             updateMapWebStatusError(R.string.map_embedded_browser_unavailable);
-            TextView error = text(getString(R.string.map_embedded_browser_unavailable),
+            TextView error = text(uiString(R.string.map_embedded_browser_unavailable),
                     14, HeimdallUi.semanticColor(this, HeimdallUi.SEMANTIC_ERROR), false);
             error.setGravity(Gravity.CENTER);
             root.addView(error, new FrameLayout.LayoutParams(-1, -1));
@@ -9563,12 +10224,12 @@ public class AssistantActivity extends Activity {
     private void addInteractiveMapBrowserTools(LinearLayout toolbar) {
         boolean desktop = InteractiveMapBrowserSettings.isDesktop(
                 selectedProfile.interactiveMapBrowserMode);
-        String currentMode = getString(desktop
+        String currentMode = uiString(desktop
                 ? R.string.map_browser_desktop
                 : R.string.map_browser_mobile);
         addMapIconTool(toolbar,
                 desktop ? R.drawable.ic_desktop_mode : R.drawable.ic_mobile_mode,
-                getString(R.string.map_browser_identity_current, currentMode),
+                uiString(R.string.map_browser_identity_current, currentMode),
                 this::toggleInteractiveMapBrowserMode);
     }
 
@@ -9618,7 +10279,7 @@ public class AssistantActivity extends Activity {
                     : InteractiveMapBrowserSettings.MODE_MOBILE;
             ProfileStore.saveProfiles(this, profiles);
             Toast.makeText(this,
-                    getString(R.string.map_browser_mode_changed, getString(useDesktop
+                    uiString(R.string.map_browser_mode_changed, uiString(useDesktop
                             ? R.string.map_browser_desktop
                             : R.string.map_browser_mobile)),
                     Toast.LENGTH_SHORT).show();
@@ -9674,7 +10335,7 @@ public class AssistantActivity extends Activity {
         }
 
         ImageButton reveal = compactMapIconButton(R.drawable.ic_toolbar_reveal,
-                getString(R.string.map_show_navigation), this::showFullscreenMapControls);
+                uiString(R.string.map_show_navigation), this::showFullscreenMapControls);
         reveal.setBackground(HeimdallUi.fullscreenRevealControl(this, 8));
         FrameLayout.LayoutParams revealParams = new FrameLayout.LayoutParams(dp(46), dp(24));
         revealParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
@@ -9745,42 +10406,24 @@ public class AssistantActivity extends Activity {
 
     private View createMapPage() {
         int generation = ++galleryLoadGeneration;
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackground(HeimdallUi.isFreyaFamily(this)
-                ? HeimdallUi.cncFlush(this, 12)
-                : HeimdallUi.surfacePanel(this, 12));
-        root.setPadding(dp(8), dp(8), dp(8), dp(8));
+        LinearLayout root = createLibrarySurface();
+        root.addView(libraryHeader(uiString(R.string.nav_map), null,
+                activeGalleryCategory == GALLERY_MAPS && activeMapViewerMode == MAP_VIEW_LOCAL
+                        ? () -> showMapAddActions(selectedProfile) : null));
 
         LinearLayout categories = new LinearLayout(this);
-        categories.setOrientation(LinearLayout.HORIZONTAL);
-        categories.setPadding(dp(3), dp(3), dp(3), dp(3));
-        categories.setBackground(HeimdallUi.isFreyaFamily(this)
-                ? new ColorDrawable(Color.TRANSPARENT)
-                : HeimdallUi.insetPanel(this, HeimdallUi.RADIUS_BUTTON));
-        LinearLayout.LayoutParams categoryParams = new LinearLayout.LayoutParams(-1, dp(52));
-        categoryParams.setMargins(0, dp(2), 0, dp(8));
-        root.addView(categories, categoryParams);
+        root.addView(categories, new LinearLayout.LayoutParams(-1, dp(43)));
         addGalleryCategory(categories, GALLERY_MAPS, R.string.gallery_maps);
         addGalleryCategory(categories, GALLERY_SCREENSHOTS, R.string.gallery_screenshots);
         addGalleryCategory(categories, GALLERY_OTHER, R.string.gallery_other);
+        root.addView(LibraryPageUi.divider(this));
 
         if (activeGalleryCategory != GALLERY_MAPS) {
-            GalleryMediaGrid grid = new GalleryMediaGrid(this, new GalleryMediaGrid.Listener() {
-                @Override public void onOpen(GalleryMediaGrid.Item item) {
-                    if (item.canvas != null) {
-                        showGalleryCanvas(item.canvas);
-                    } else {
-                        showGalleryScreenshot(item.uri);
-                    }
-                }
-
-                @Override public void onRemove(GalleryMediaGrid.Item item) {
-                    confirmGalleryScreenshotRemoval(item.uri);
-                }
-
-                @Override public void onUseForCanvas(GalleryMediaGrid.Item item) {
-                    chooseGalleryCanvasTarget(selectedProfile, item);
+            GalleryMediaGrid grid = new GalleryMediaGrid(this, item -> {
+                if (item.canvas != null) {
+                    showGalleryCanvas(item);
+                } else {
+                    showGalleryScreenshot(item);
                 }
             });
             root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -9792,56 +10435,47 @@ public class AssistantActivity extends Activity {
             return root;
         }
 
-        LinearLayout modes = new LinearLayout(this);
-        modes.setOrientation(LinearLayout.HORIZONTAL);
-        modes.setPadding(dp(3), dp(3), dp(3), dp(3));
-        modes.setBackground(HeimdallUi.isFreyaFamily(this)
-                ? new ColorDrawable(Color.TRANSPARENT)
-                : HeimdallUi.insetPanel(this, HeimdallUi.RADIUS_BUTTON));
-        LinearLayout.LayoutParams modeParams = new LinearLayout.LayoutParams(-1, dp(46));
-        modeParams.setMargins(0, dp(2), 0, dp(8));
-        root.addView(modes, modeParams);
-
-        Button local = editorButton(getString(R.string.map_local), () -> {
-            activeMapViewerMode = MAP_VIEW_LOCAL;
-            editingInteractiveMapInline = false;
-            rebuildContent();
-        });
-        HeimdallUi.applySectionButton(this, local, activeMapViewerMode == MAP_VIEW_LOCAL);
-        modes.addView(local, new LinearLayout.LayoutParams(0, -1, 1));
-
-        Button interactive = editorButton(getString(R.string.map_interactive), () -> {
-            activeMapViewerMode = MAP_VIEW_INTERACTIVE;
-            editingMapMarkerInline = null;
-            creatingMapMarkerInline = false;
-            rebuildContent();
-        });
-        HeimdallUi.applySectionButton(this, interactive, activeMapViewerMode == MAP_VIEW_INTERACTIVE);
-        LinearLayout.LayoutParams interactiveParams = new LinearLayout.LayoutParams(0, -1, 1);
-        interactiveParams.setMargins(dp(4), 0, 0, 0);
-        modes.addView(interactive, interactiveParams);
-
-        View content = activeMapViewerMode == MAP_VIEW_INTERACTIVE
-                ? createInteractiveMapPage()
-                : createLocalMapPage();
-        root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        if (activeMapViewerMode == MAP_VIEW_INTERACTIVE) {
+            Button back = LibraryPageUi.action(this, uiString(R.string.library_back_to_maps),
+                    this::openGalleryMapLibrary);
+            back.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            setLeftIcon(back, R.drawable.ic_arrow_back, HeimdallUi.textColor(this), dp(16));
+            back.setCompoundDrawablePadding(dp(8));
+            root.addView(back, new LinearLayout.LayoutParams(-1, dp(44)));
+            root.addView(createInteractiveMapPage(), new LinearLayout.LayoutParams(-1, 0, 1));
+        } else {
+            root.addView(createLocalMapPage(), new LinearLayout.LayoutParams(-1, 0, 1));
+        }
         return root;
     }
 
     private void addGalleryCategory(LinearLayout row, int category, int labelRes) {
-        Button button = editorButton(getString(labelRes), () -> {
+        Button button = LibraryPageUi.action(this, uiString(labelRes), () -> {
             if (activeGalleryCategory == category) return;
             runAfterTextInputFocusRelease(() -> {
                 activeGalleryCategory = category;
                 rebuildContent();
             });
         });
-        HeimdallUi.applySectionButton(this, button, activeGalleryCategory == category);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
-        params.setMargins(dp(2), 0, dp(2), 0);
-        row.addView(button, params);
+        LibraryPageUi.styleTab(button, activeGalleryCategory == category);
+        row.addView(button, new LinearLayout.LayoutParams(0, -1, 1));
     }
 
+    private void openGalleryMapLibrary() {
+        runAfterTextInputFocusRelease(() -> {
+            activeMapViewerMode = MAP_VIEW_LOCAL;
+            editingInteractiveMapInline = false;
+            rebuildContent();
+        });
+    }
+
+    private void openGalleryInteractiveMap(boolean edit) {
+        activeMapViewerMode = MAP_VIEW_INTERACTIVE;
+        editingMapMarkerInline = null;
+        creatingMapMarkerInline = false;
+        editingInteractiveMapInline = edit;
+        rebuildContent();
+    }
     private void loadGalleryScreenshots(GalleryMediaGrid grid, GameProfile profile,
             int generation) {
         String profileId = profile.safeProfileId();
@@ -9857,11 +10491,11 @@ public class AssistantActivity extends Activity {
                         || selectedProfile != profile
                         || activeGalleryCategory != GALLERY_SCREENSHOTS) return;
                 if (result == null) {
-                    grid.showMessage(getString(R.string.gallery_load_failed));
+                    grid.showMessage(uiString(R.string.gallery_load_failed));
                     return;
                 }
                 grid.showItems(galleryScreenshotItems(result),
-                        getString(R.string.gallery_screenshots_empty));
+                        uiString(R.string.gallery_screenshots_empty));
             });
         }, "heimdall-gallery-screenshots").start();
     }
@@ -9874,13 +10508,13 @@ public class AssistantActivity extends Activity {
         for (GalleryScreenshotStore.Entry entry : screenshots) {
             items.add(new GalleryMediaGrid.Item(entry.uri,
                     format.format(new Date(entry.createdAt)),
-                    getString(R.string.gallery_screenshot_detail), null, true));
+                    uiString(R.string.gallery_screenshot_detail), null, true));
         }
         return items;
     }
 
     private void showGalleryOther(GalleryMediaGrid grid, GameProfile profile) {
-        grid.showItems(galleryOtherItems(profile), getString(R.string.gallery_other_empty));
+        grid.showItems(galleryOtherItems(profile), uiString(R.string.gallery_other_empty));
     }
 
     private List<GalleryMediaGrid.Item> galleryOtherItems(GameProfile profile) {
@@ -9901,8 +10535,8 @@ public class AssistantActivity extends Activity {
                 number++;
                 File file = CanvasAssetStore.resolve(this, image.assetId);
                 items.add(new GalleryMediaGrid.Item(file == null ? null : Uri.fromFile(file),
-                        getString(R.string.gallery_canvas_asset, number),
-                        getString(file == null ? R.string.gallery_canvas_missing
+                        uiString(R.string.gallery_canvas_asset, number),
+                        uiString(file == null ? R.string.gallery_canvas_missing
                                 : R.string.gallery_canvas_detail), image, false));
             }
         }
@@ -9914,21 +10548,21 @@ public class AssistantActivity extends Activity {
         Uri uri = source.isEmpty() ? null : source.contains("://")
                 ? Uri.parse(source) : Uri.fromFile(new File(source));
         return new GalleryMediaGrid.Item(uri,
-                nonEmpty(map.title, getString(R.string.map_numbered, index + 1)),
-                getString(R.string.gallery_maps), null, false);
+                nonEmpty(map.title, uiString(R.string.map_numbered, index + 1)),
+                uiString(R.string.gallery_maps), null, false);
     }
 
     private void chooseGalleryCanvasTarget(GameProfile profile, GalleryMediaGrid.Item source) {
         if (profile == null || selectedProfile != profile || source == null) return;
         if (hasUnsavedWidgetLayout()) {
-            showErrorAction(getString(R.string.canvas_save_layout_first));
+            showErrorAction(uiString(R.string.canvas_save_layout_first));
             return;
         }
         List<WidgetLayout.Item> targets = profile.safeWidgetLayout()
                 .findItems(WidgetLayout.TYPE_CANVAS);
         if (targets.isEmpty()) {
-            showInformationPanel(getString(R.string.gallery_canvas_choose_target),
-                    getString(R.string.gallery_canvas_no_target));
+            showInformationPanel(uiString(R.string.gallery_canvas_choose_target),
+                    uiString(R.string.gallery_canvas_no_target));
             return;
         }
         if (targets.size() == 1) {
@@ -9943,7 +10577,7 @@ public class AssistantActivity extends Activity {
                 ? HeimdallUi.cncFlush(this, HeimdallUi.RADIUS_PANEL)
                 : HeimdallUi.glassSurface(this, ThemeGlassColors.OVERLAY,
                         HeimdallUi.RADIUS_PANEL, 2));
-        TextView title = text(getString(R.string.gallery_canvas_choose_target),
+        TextView title = text(uiString(R.string.gallery_canvas_choose_target),
                 HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true);
         shell.addView(title, new LinearLayout.LayoutParams(-1, dp(42)));
         ScrollView scroll = new ScrollView(this);
@@ -9991,7 +10625,7 @@ public class AssistantActivity extends Activity {
         ImageView image = new ImageView(this);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         preview.addView(image, new FrameLayout.LayoutParams(-1, -1));
-        TextView state = text(getString(hasAsset
+        TextView state = text(uiString(hasAsset
                 ? R.string.gallery_loading_preview : R.string.gallery_canvas_empty_preview),
                 10, MUTED, false);
         state.setGravity(Gravity.CENTER);
@@ -10000,22 +10634,22 @@ public class AssistantActivity extends Activity {
         if (hasAsset) {
             File file = CanvasAssetStore.resolve(this, config.assetId);
             if (file == null) {
-                state.setText(R.string.gallery_image_unavailable);
+                UiText.setText(state, R.string.gallery_image_unavailable);
             } else if (config.video) {
-                state.setText(R.string.gallery_canvas_video_preview);
+                UiText.setText(state, R.string.gallery_canvas_video_preview);
             } else {
                 GalleryThumbnailLoader.load(this, Uri.fromFile(file), image, available -> {
                     state.setVisibility(available ? View.GONE : View.VISIBLE);
-                    if (!available) state.setText(R.string.gallery_image_unavailable);
+                    if (!available) UiText.setText(state, R.string.gallery_image_unavailable);
                 });
             }
         }
         int label = hasAsset ? R.string.gallery_canvas_target_filled
                 : R.string.gallery_canvas_target_empty;
-        TextView title = text(getString(label, number), 13, TEXT, true);
+        TextView title = text(uiString(label, number), 13, TEXT, true);
         title.setPadding(dp(12), 0, 0, 0);
         row.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
-        row.setContentDescription(getString(label, number));
+        row.setContentDescription(uiString(label, number));
         row.setOnClickListener(view -> action.run());
         return row;
     }
@@ -10030,7 +10664,7 @@ public class AssistantActivity extends Activity {
         if (width <= 0 || height <= 0) {
             if (contentHost == null || contentHost.getWidth() <= 0
                     || contentHost.getHeight() <= 0) {
-                showErrorAction(getString(R.string.canvas_unavailable));
+                showErrorAction(uiString(R.string.canvas_unavailable));
                 return;
             }
             WidgetLayout layout = profile.safeWidgetLayout();
@@ -10043,12 +10677,12 @@ public class AssistantActivity extends Activity {
             CanvasConfig existing = source.canvas;
             if (!existing.hasAsset()
                     || CanvasAssetStore.resolve(this, existing.assetId) == null) {
-                showErrorAction(getString(R.string.gallery_image_unavailable));
+                showErrorAction(uiString(R.string.gallery_image_unavailable));
                 return;
             }
             if (!CanvasAnimationPolicy.canAssign(profile.safeWidgetLayout(), target,
                     existing.animated)) {
-                showErrorAction(getString(R.string.canvas_animated_profile_limit));
+                showErrorAction(uiString(R.string.canvas_animated_profile_limit));
                 return;
             }
             CanvasConfig draft = new CanvasConfig();
@@ -10060,29 +10694,32 @@ public class AssistantActivity extends Activity {
         } else if (source.uri != null) {
             importCanvasImage(profile, target, source.uri, width, height, true);
         } else {
-            showErrorAction(getString(R.string.gallery_image_unavailable));
+            showErrorAction(uiString(R.string.gallery_image_unavailable));
         }
     }
 
-    private void showGalleryScreenshot(Uri uri) {
-        if (uri == null) {
-            showErrorAction(getString(R.string.gallery_image_unavailable));
+    private void showGalleryScreenshot(GalleryMediaGrid.Item item) {
+        if (item.uri == null) {
+            showErrorAction(uiString(R.string.gallery_image_unavailable));
             return;
         }
+        GameProfile profile = selectedProfile;
         final PanelOverlay[] overlay = new PanelOverlay[1];
-        GalleryPhotoViewer viewer = new GalleryPhotoViewer(this, uri, () -> {
+        GalleryPhotoViewer viewer = new GalleryPhotoViewer(this, item.uri, item.title, () -> {
             if (overlay[0] != null) dismissPanelAnimated(overlay[0]);
-        });
+        }, () -> showGalleryMediaActions(profile, item, overlay[0]));
         overlay[0] = showPanelOverlay(viewer,
                 new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER), viewer::release);
     }
 
-    private void showGalleryCanvas(CanvasConfig config) {
+    private void showGalleryCanvas(GalleryMediaGrid.Item item) {
+        CanvasConfig config = item.canvas;
         if (config == null || !config.hasAsset()
                 || CanvasAssetStore.resolve(this, config.assetId) == null) {
-            showErrorAction(getString(R.string.gallery_image_unavailable));
+            showErrorAction(uiString(R.string.gallery_image_unavailable));
             return;
         }
+        GameProfile profile = selectedProfile;
         final PanelOverlay[] overlay = new PanelOverlay[1];
         FullscreenImageViewer viewer = new FullscreenImageViewer(this, config,
                 new FullscreenImageViewer.Listener() {
@@ -10090,7 +10727,8 @@ public class AssistantActivity extends Activity {
                         if (overlay[0] != null) dismissPanelAnimated(overlay[0]);
                     }
                     @Override public void onEditComposition() { }
-                }, false);
+                }, item.uri == null ? null
+                        : () -> showGalleryMediaActions(profile, item, overlay[0]));
         canvasOverlayActive = true;
         activeCanvasFullscreenViewer = viewer;
         updateCanvasPlayback();
@@ -10111,19 +10749,30 @@ public class AssistantActivity extends Activity {
         }
     }
 
+    private void showGalleryMediaActions(GameProfile profile, GalleryMediaGrid.Item item,
+            PanelOverlay viewer) {
+        if (profile != selectedProfile || !panelOverlays.contains(viewer)) return;
+        showLibraryActions(item.title,
+                new int[] { R.string.gallery_use_for_canvas, R.string.gallery_remove_reference },
+                item.uri == null ? null : () -> dismissPanelAnimated(viewer,
+                        () -> chooseGalleryCanvasTarget(profile, item)),
+                !item.removable ? null : () -> dismissPanelAnimated(viewer, () -> {
+                    if (profile == selectedProfile) confirmGalleryScreenshotRemoval(item.uri);
+                }));
+    }
     private void confirmGalleryScreenshotRemoval(Uri uri) {
         if (uri == null || selectedProfile == null) return;
         GameProfile profile = selectedProfile;
         String profileId = profile.safeProfileId();
-        showSettingsDecisionPanel(getString(R.string.gallery_remove_reference),
-                getString(R.string.gallery_remove_screenshot_confirm), null, null,
-                getString(R.string.gallery_remove_reference), () -> {
+        showSettingsDecisionPanel(uiString(R.string.gallery_remove_reference),
+                uiString(R.string.gallery_remove_screenshot_confirm), null, null,
+                uiString(R.string.gallery_remove_reference), () -> {
                     new Thread(() -> {
                         try (GalleryScreenshotStore store = new GalleryScreenshotStore(this)) {
                             store.remove(profileId, uri);
                         } catch (Exception ignored) {
                             runOnUiThread(() -> showErrorAction(
-                                    getString(R.string.gallery_load_failed)));
+                                    uiString(R.string.gallery_load_failed)));
                             return;
                         }
                         runOnUiThread(() -> {
@@ -10137,156 +10786,70 @@ public class AssistantActivity extends Activity {
     }
 
     private View createLocalMapPage() {
-        List<MapEntry> maps = selectedProfile.safeMaps();
-        activeLocalMapIndex = maps.isEmpty()
-                ? 0
-                : Math.max(0, Math.min(activeLocalMapIndex, maps.size() - 1));
+        GameProfile profile = selectedProfile;
+        List<MapEntry> maps = profile.safeMaps();
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(6), 0, dp(6), dp(4));
+        for (int i = 0; i < maps.size(); i++) {
+            MapEntry map = maps.get(i);
+            String title = nonEmpty(map.title, uiString(R.string.map_numbered, i + 1));
+            if (list.getChildCount() > 0) list.addView(LibraryPageUi.divider(this));
+            list.addView(LibraryPageUi.row(this, R.drawable.ic_map, title,
+                    uiString(R.string.map_local), () -> {
+                        if (!selectLibraryMap(profile, map)) return;
+                        openMapFullscreen(MAP_VIEW_LOCAL);
+                    }, () -> showLocalMapActions(profile, map, title)));
+        }
 
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(42));
-        actionsParams.setMargins(0, 0, 0, dp(4));
-        root.addView(actions, actionsParams);
-        actions.addView(mapLibraryAction(getString(R.string.map_add), R.drawable.ic_add,
-                true, this::chooseMapFile));
-        actions.addView(mapLibraryAction(getString(R.string.map_rename), R.drawable.ic_edit,
-                !maps.isEmpty(), this::renameSelectedLocalMap));
-        actions.addView(mapLibraryAction(getString(R.string.map_delete), R.drawable.ic_trash,
-                !maps.isEmpty(), this::deleteSelectedLocalMap));
-        actions.addView(mapLibraryAction(getString(R.string.gallery_use_for_canvas_short),
-                R.drawable.ic_add, !maps.isEmpty(), () -> {
-                    if (activeLocalMapIndex < 0 || activeLocalMapIndex >= maps.size()) return;
-                    MapEntry selectedMap = maps.get(activeLocalMapIndex);
-                    if (!isImageDocument(selectedMap.uri, selectedMap.title)) {
-                        showErrorAction(getString(R.string.gallery_canvas_image_only));
-                        return;
+        if (!normalizeInteractiveMapUrl(profile.interactiveMapUrl).isEmpty()) {
+            if (list.getChildCount() > 0) list.addView(LibraryPageUi.divider(this));
+            String type = uiString(R.string.map_interactive);
+            String title = nonEmpty(profile.interactiveMapTitle, type);
+            list.addView(LibraryPageUi.row(this, R.drawable.ic_open_external, title,
+                    type.equals(title) ? "" : type, () -> {
+                        if (selectedProfile == profile) openGalleryInteractiveMap(false);
+                    }, null));
+        }
+        if (list.getChildCount() == 0) addLibraryEmptyMessage(list, R.string.map_empty);
+        return scroll;
+    }
+
+    private void showMapAddActions(GameProfile profile) {
+        boolean hasInteractiveMap = !normalizeInteractiveMapUrl(profile.interactiveMapUrl).isEmpty();
+        showLibraryActions(uiString(R.string.library_add),
+                new int[] { R.string.map_add, R.string.library_add_interactive_map },
+                () -> {
+                    if (selectedProfile == profile) chooseMapFile();
+                }, hasInteractiveMap ? null : () -> {
+                    if (selectedProfile == profile) openGalleryInteractiveMap(true);
+                });
+    }
+
+    private boolean selectLibraryMap(GameProfile profile, MapEntry map) {
+        if (selectedProfile != profile) return false;
+        int index = profile.safeMaps().indexOf(map);
+        if (index < 0) return false;
+        activeLocalMapIndex = index;
+        return true;
+    }
+
+    private void showLocalMapActions(GameProfile profile, MapEntry map, String title) {
+        showLibraryActions(title, new int[] { R.string.map_rename, R.string.map_delete,
+                        R.string.gallery_use_for_canvas },
+                () -> {
+                    if (selectLibraryMap(profile, map)) renameSelectedLocalMap();
+                }, () -> {
+                    if (selectLibraryMap(profile, map)) deleteSelectedLocalMap();
+                }, isImageDocument(map.uri, map.title) ? () -> {
+                    if (selectLibraryMap(profile, map)) {
+                        chooseGalleryCanvasTarget(profile, galleryMapItem(map, activeLocalMapIndex));
                     }
-                    chooseGalleryCanvasTarget(selectedProfile, galleryMapItem(selectedMap,
-                            activeLocalMapIndex));
-                }));
-
-        ScrollView scroller = new ScrollView(this);
-        scroller.setFillViewport(true);
-        scroller.setVerticalScrollBarEnabled(false);
-        LinearLayout.LayoutParams scrollerParams = new LinearLayout.LayoutParams(-1, 0, 1);
-        scrollerParams.setMargins(0, 0, 0, dp(5));
-        root.addView(scroller, scrollerParams);
-
-        GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(2);
-        grid.setAlignmentMode(GridLayout.ALIGN_BOUNDS);
-        grid.setUseDefaultMargins(false);
-        grid.setPadding(0, 0, 0, dp(4));
-        scroller.addView(grid, new ScrollView.LayoutParams(-1, -2));
-
-        if (maps.isEmpty()) {
-            TextView empty = text(getString(R.string.map_empty), 13, MUTED, false);
-            empty.setGravity(Gravity.CENTER);
-            empty.setBackground(HeimdallUi.isFreyaFamily(this)
-                    ? HeimdallUi.cncMenuPanel(this, 10)
-                    : HeimdallUi.insetPanel(this, 10));
-            GridLayout.LayoutParams emptyParams = new GridLayout.LayoutParams(
-                    GridLayout.spec(0), GridLayout.spec(0, 2, 1f));
-            emptyParams.width = 0;
-            emptyParams.height = dp(180);
-            emptyParams.setMargins(dp(4), dp(4), dp(4), dp(4));
-            grid.addView(empty, emptyParams);
-        } else {
-            for (int i = 0; i < maps.size(); i++) {
-                final int index = i;
-                View tile = createLocalMapTile(maps.get(i), index, index == activeLocalMapIndex);
-                GridLayout.LayoutParams tileParams = new GridLayout.LayoutParams(
-                        GridLayout.spec(i / 2), GridLayout.spec(i % 2, 1f));
-                tileParams.width = 0;
-                tileParams.height = dp(188);
-                tileParams.setMargins(dp(4), dp(4), dp(4), dp(4));
-                grid.addView(tile, tileParams);
-            }
-        }
-
-        return root;
+                } : null);
     }
-
-    private View createLocalMapTile(MapEntry map, int index, boolean selected) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(4), dp(4), dp(4), dp(4));
-        card.setBackground(HeimdallUi.isFreyaFamily(this)
-                ? HeimdallUi.cncMenuControl(this, HeimdallUi.RADIUS_CARD, selected, false)
-                : HeimdallUi.glassSurface(this, selected
-                                ? ThemeGlassColors.MAP_SELECTED
-                                : ThemeGlassColors.LIST_CONTROL,
-                        HeimdallUi.RADIUS_CARD, selected ? 2 : 1));
-
-        FrameLayout preview = new FrameLayout(this);
-        preview.setBackgroundColor(0xFF05070A);
-        card.addView(preview, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        Bitmap thumbnail = loadLocalMapBitmap(map.uri, map.title, dp(480));
-        if (thumbnail != null) {
-            activeLocalMapThumbnails.add(thumbnail);
-            ImageView image = new ImageView(this);
-            image.setImageBitmap(thumbnail);
-            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            preview.addView(image, new FrameLayout.LayoutParams(-1, -1));
-        } else {
-            TextView unavailable = text(getString(R.string.map_preview_unavailable),
-                    12, MUTED, false);
-            unavailable.setGravity(Gravity.CENTER);
-            preview.addView(unavailable, new FrameLayout.LayoutParams(-1, -1));
-        }
-
-        if (selected) {
-            ImageView check = new ImageView(this);
-            check.setImageResource(R.drawable.ic_check);
-            check.setColorFilter(HeimdallUi.componentColors(this).selectedCheckIcon);
-            check.setPadding(dp(4), dp(4), dp(4), dp(4));
-            check.setBackground(HeimdallUi.isFreyaFamily(this)
-                    ? HeimdallUi.cncMenuControl(this, HeimdallUi.RADIUS_SMALL, true, false)
-                    : HeimdallUi.glassSurface(this, ThemeGlassColors.MAP_BADGE,
-                            HeimdallUi.RADIUS_SMALL, 1));
-            FrameLayout.LayoutParams checkParams = new FrameLayout.LayoutParams(dp(24), dp(24));
-            checkParams.gravity = Gravity.TOP | Gravity.RIGHT;
-            checkParams.setMargins(0, dp(6), dp(6), 0);
-            preview.addView(check, checkParams);
-        }
-
-        TextView title = text(nonEmpty(map.title,
-                getString(R.string.map_numbered, index + 1)), 12, TEXT, true);
-        title.setSingleLine(true);
-        title.setPadding(dp(6), 0, dp(6), 0);
-        card.addView(title, new LinearLayout.LayoutParams(-1, dp(34)));
-        card.setOnClickListener(view -> {
-            activeLocalMapIndex = index;
-            openMapFullscreen(MAP_VIEW_LOCAL);
-        });
-        return card;
-    }
-
-    private Button mapLibraryAction(String label, int iconRes, boolean enabled, Runnable action) {
-        Button button = actionButton(label, action);
-        HeimdallUi.applySecondaryButton(this, button);
-        button.setTextSize(HeimdallUi.TYPE_BUTTON_COMPACT);
-        button.setGravity(Gravity.CENTER);
-        button.setMinHeight(0);
-        button.setMinimumHeight(0);
-        button.setPadding(dp(7), 0, dp(7), 0);
-        button.setCompoundDrawablePadding(dp(4));
-        setLeftIcon(button, iconRes,
-                enabled ? HeimdallUi.textColor(this) : HeimdallUi.mutedTextColor(this), dp(15));
-        button.setEnabled(enabled);
-        button.setAlpha(enabled ? 1f
-                : HeimdallUi.componentColors(this).disabledControlAlpha);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
-        params.setMargins(dp(3), dp(2), dp(3), dp(2));
-        button.setLayoutParams(params);
-        return button;
-    }
-
     private Bitmap loadLocalMapBitmap(String uriString, String fileName, int maxSide) {
         if (uriString == null || uriString.trim().length() == 0) {
             return null;
@@ -10317,34 +10880,34 @@ public class AssistantActivity extends Activity {
         LinearLayout toolbar = interactiveMapToolbar();
         addInteractiveMapLoadIndicator(toolbar, false);
         addMapIconTool(toolbar, R.drawable.ic_arrow_back,
-                getString(R.string.common_previous), () -> {
+                uiString(R.string.common_previous), () -> {
             if (activeMapWebView != null && activeMapWebView.canGoBack()) {
                 activeMapWebView.goBack();
             }
         });
         addMapIconTool(toolbar, R.drawable.ic_arrow_forward,
-                getString(R.string.common_next), () -> {
+                uiString(R.string.common_next), () -> {
             if (activeMapWebView != null && activeMapWebView.canGoForward()) {
                 activeMapWebView.goForward();
             }
         });
         addMapIconTool(toolbar, R.drawable.ic_refresh,
-                getString(R.string.common_refresh), () -> {
+                uiString(R.string.common_refresh), () -> {
             if (activeMapWebView != null) {
                 activeMapWebView.reload();
             }
         });
         addInteractiveMapBrowserTools(toolbar);
         addMapIconTool(toolbar, R.drawable.ic_fullscreen,
-                getString(R.string.common_fullscreen),
+                uiString(R.string.common_fullscreen),
                 () -> openMapFullscreen(MAP_VIEW_INTERACTIVE));
         addMapIconTool(toolbar, R.drawable.ic_edit,
-                getString(R.string.map_edit_interactive), () -> {
+                uiString(R.string.map_edit_interactive), () -> {
             editingInteractiveMapInline = true;
             rebuildContent();
         });
         addMapIconTool(toolbar, R.drawable.ic_open_external,
-                getString(R.string.common_open_external), this::openInteractiveMapExternally);
+                uiString(R.string.common_open_external), this::openInteractiveMapExternally);
         panel.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(50)));
 
         FrameLayout browserFrame = new FrameLayout(this);
@@ -10359,7 +10922,7 @@ public class AssistantActivity extends Activity {
         } catch (Exception ex) {
             activeMapWebView = null;
             updateMapWebStatusError(R.string.map_embedded_browser_unavailable);
-            TextView error = text(getString(R.string.map_embedded_browser_unavailable),
+            TextView error = text(uiString(R.string.map_embedded_browser_unavailable),
                     13, DANGER, false);
             error.setGravity(Gravity.CENTER);
             browserFrame.addView(error, new FrameLayout.LayoutParams(-1, -1));
@@ -10370,12 +10933,12 @@ public class AssistantActivity extends Activity {
     private void addInteractiveMapEditor(LinearLayout panel) {
         LinearLayout card = inlineEditorCard(panel,
                 selectedProfile.interactiveMapUrl == null || selectedProfile.interactiveMapUrl.trim().length() == 0
-                        ? getString(R.string.map_add_interactive)
-                        : getString(R.string.map_edit_interactive));
+                        ? uiString(R.string.map_add_interactive)
+                        : uiString(R.string.map_edit_interactive));
         EditText titleInput = inlineEditText(
                 nonEmpty(selectedProfile.interactiveMapTitle,
-                        getString(R.string.map_interactive)),
-                getString(R.string.map_name));
+                        uiString(R.string.map_interactive)),
+                uiString(R.string.map_name));
         card.addView(titleInput, blockParams(42, 0, 8));
         EditText urlInput = inlineEditText(
                 selectedProfile.interactiveMapUrl == null ? "" : selectedProfile.interactiveMapUrl,
@@ -10383,62 +10946,38 @@ public class AssistantActivity extends Activity {
         urlInput.setSingleLine(true);
         card.addView(urlInput, blockParams(42, 0, 8));
 
-        String[] browserModeDraft = {
-                InteractiveMapBrowserSettings.normalize(
-                        selectedProfile.interactiveMapBrowserMode)
-        };
-        LinearLayout browserModeRow = new LinearLayout(this);
-        browserModeRow.setOrientation(LinearLayout.HORIZONTAL);
-        browserModeRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView browserModeLabel = text(getString(R.string.map_browser_identity),
-                HeimdallUi.TYPE_LABEL, TEXT, true);
-        browserModeRow.addView(browserModeLabel,
-                new LinearLayout.LayoutParams(dp(116), -1));
-        Button[] browserModeButtons = new Button[2];
-        browserModeButtons[0] = editorButton(getString(R.string.map_browser_mobile), () -> {
-            browserModeDraft[0] = InteractiveMapBrowserSettings.MODE_MOBILE;
-            HeimdallUi.applyChoiceButton(this, browserModeButtons[0], true);
-            HeimdallUi.applyChoiceButton(this, browserModeButtons[1], false);
-        });
-        browserModeButtons[1] = editorButton(getString(R.string.map_browser_desktop), () -> {
-            browserModeDraft[0] = InteractiveMapBrowserSettings.MODE_DESKTOP;
-            HeimdallUi.applyChoiceButton(this, browserModeButtons[0], false);
-            HeimdallUi.applyChoiceButton(this, browserModeButtons[1], true);
-        });
-        HeimdallUi.applyChoiceButton(this, browserModeButtons[0],
-                InteractiveMapBrowserSettings.MODE_MOBILE.equals(browserModeDraft[0]));
-        HeimdallUi.applyChoiceButton(this, browserModeButtons[1],
-                InteractiveMapBrowserSettings.MODE_DESKTOP.equals(browserModeDraft[0]));
-        browserModeRow.addView(browserModeButtons[0]);
-        browserModeRow.addView(browserModeButtons[1]);
-        card.addView(browserModeRow, new LinearLayout.LayoutParams(-1, dp(48)));
-
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         card.addView(actions, new LinearLayout.LayoutParams(-1, dp(48)));
         if (selectedProfile.interactiveMapUrl != null
                 && selectedProfile.interactiveMapUrl.trim().length() > 0) {
-            actions.addView(editorButton(getString(R.string.common_cancel), () -> {
-                editingInteractiveMapInline = false;
-                rebuildContent();
+            actions.addView(editorButton(uiString(R.string.common_cancel), () -> {
+                runAfterTextInputFocusRelease(() -> {
+                    editingInteractiveMapInline = false;
+                    rebuildContent();
+                });
             }));
         }
-        actions.addView(editorButton(getString(R.string.map_save_and_open), () -> {
+        Button confirm = editorButton(uiString(R.string.map_save_and_open), () -> {
             String normalized = normalizeInteractiveMapUrl(urlInput.getText().toString());
             if (normalized.length() == 0) {
-            showErrorAction(getString(R.string.map_invalid_url));
+                showErrorAction(uiString(R.string.map_invalid_url));
                 return;
             }
-            selectedProfile.interactiveMapTitle = nonEmpty(titleInput.getText().toString(),
-                    getString(R.string.map_interactive));
-            selectedProfile.interactiveMapUrl = normalized;
-            selectedProfile.interactiveMapBrowserMode = browserModeDraft[0];
-            ProfileStore.saveProfiles(this, profiles);
-            editingInteractiveMapInline = false;
-            activeMapViewerMode = MAP_VIEW_INTERACTIVE;
-            mapWebCurrentUrl = null;
-            rebuildContent();
-        }));
+            String title = nonEmpty(titleInput.getText().toString(),
+                    uiString(R.string.map_interactive));
+            runAfterTextInputFocusRelease(() -> {
+                selectedProfile.interactiveMapTitle = title;
+                selectedProfile.interactiveMapUrl = normalized;
+                ProfileStore.saveProfiles(this, profiles);
+                editingInteractiveMapInline = false;
+                activeMapViewerMode = MAP_VIEW_INTERACTIVE;
+                mapWebCurrentUrl = null;
+                rebuildContent();
+            });
+        });
+        HeimdallUi.applyPrimaryActionButton(this, confirm);
+        actions.addView(confirm);
     }
 
     private WebView buildInteractiveMapWebView() {
@@ -10561,13 +11100,13 @@ public class AssistantActivity extends Activity {
         }
         String url = normalizeInteractiveMapUrl(selectedProfile.interactiveMapUrl);
         if (url.length() == 0) {
-            showErrorAction(getString(R.string.map_add_interactive_first));
+            showErrorAction(uiString(R.string.map_add_interactive_first));
             return;
         }
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (Exception ex) {
-            showErrorAction(getString(R.string.map_external_browser_failed));
+            showErrorAction(uiString(R.string.map_external_browser_failed));
         }
     }
 
@@ -10599,14 +11138,14 @@ public class AssistantActivity extends Activity {
         try {
             startActivityForResult(intent, REQUEST_MAP_FILE);
         } catch (Exception ex) {
-            showErrorAction(getString(R.string.error_system_file_picker));
+            showErrorAction(uiString(R.string.error_system_file_picker));
         }
     }
 
     private void openProfileMap() {
         MapEntry map = selectedLocalMap();
         if (map == null || map.uri.trim().length() == 0) {
-            showErrorAction(getString(R.string.map_choose_file_first));
+            showErrorAction(uiString(R.string.map_choose_file_first));
             return;
         }
         Intent intent = new Intent(Intent.ACTION_VIEW);
@@ -10618,7 +11157,7 @@ public class AssistantActivity extends Activity {
         } else {
             intent.setDataAndType(uri, "*/*");
         }
-        startExternalActivity(intent, getString(R.string.map_open_chooser),
+        startExternalActivity(intent, uiString(R.string.map_open_chooser),
                 R.string.map_open_failed, pdf);
     }
 
@@ -10645,18 +11184,18 @@ public class AssistantActivity extends Activity {
                 ? HeimdallUi.cncFlush(this, 14)
                 : HeimdallUi.glassSurface(this, ThemeGlassColors.OVERLAY, 14, 2));
 
-        TextView title = text(getString(R.string.map_rename_title),
+        TextView title = text(uiString(R.string.map_rename_title),
                 HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true);
         shell.addView(title, new LinearLayout.LayoutParams(-1, dp(38)));
 
-        TextView label = text(getString(R.string.map_name),
+        TextView label = text(uiString(R.string.map_name),
                 HeimdallUi.TYPE_LABEL, MUTED, true);
         LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-1, dp(26));
         labelParams.setMargins(0, dp(4), 0, 0);
         shell.addView(label, labelParams);
 
         EditText input = inlineEditText(nonEmpty(map.title,
-                getString(R.string.common_map_fallback)), getString(R.string.map_name));
+                uiString(R.string.common_map_fallback)), uiString(R.string.map_name));
         input.setSingleLine(true);
         input.setSelectAllOnFocus(true);
         LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(-1, dp(48));
@@ -10672,18 +11211,18 @@ public class AssistantActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(0, dp(5), 0, 0);
         shell.addView(actions, new LinearLayout.LayoutParams(-1, dp(56)));
-        actions.addView(editorButton(getString(R.string.common_cancel), () -> {
+        actions.addView(editorButton(uiString(R.string.common_cancel), () -> {
             if (overlayHolder[0] != null) {
                 dismissPanelAnimated(overlayHolder[0]);
             }
         }));
-        Button save = editorButton(getString(R.string.common_save), () -> {
+        Button save = editorButton(uiString(R.string.common_save), () -> {
             if (overlayHolder[0] == null) {
                 return;
             }
             dismissPanelAnimated(overlayHolder[0], () -> {
                 map.title = nonEmpty(input.getText().toString(),
-                        getString(R.string.common_map_fallback));
+                        uiString(R.string.common_map_fallback));
                 selectedProfile.syncLegacyMapFields();
                 ProfileStore.saveProfiles(this, profiles);
                 rebuildContent();
@@ -10696,7 +11235,7 @@ public class AssistantActivity extends Activity {
                 settingsOverlayWidth(560), -2, Gravity.CENTER);
         params.setMargins(dp(12), dp(12), dp(12), dp(12));
         overlayHolder[0] = showPanelOverlay(shell, params, null);
-        requestTextInputFocus(input);
+        requestPanelTextInput(overlayHolder[0], input);
     }
 
     private void deleteSelectedLocalMap() {
@@ -10705,12 +11244,12 @@ public class AssistantActivity extends Activity {
             return;
         }
         showSettingsDecisionPanel(
-                getString(R.string.map_delete_title),
-                getString(R.string.map_delete_message,
-                        nonEmpty(map.title, getString(R.string.common_map_fallback))),
+                uiString(R.string.map_delete_title),
+                uiString(R.string.map_delete_message,
+                        nonEmpty(map.title, uiString(R.string.common_map_fallback))),
                 null,
                 null,
-                getString(R.string.common_delete),
+                uiString(R.string.common_delete),
                 () -> {
                     if (!selectedProfile.removeMapAt(activeLocalMapIndex)) {
                         return;
@@ -10753,17 +11292,17 @@ public class AssistantActivity extends Activity {
 
     private String markerLabel(MapMarker marker) {
         String position = nonEmpty(marker.position,
-                getString(R.string.map_marker_position_missing));
-        return getString(R.string.map_marker_summary,
-                nonEmpty(marker.title, getString(R.string.map_marker_fallback)), position);
+                uiString(R.string.map_marker_position_missing));
+        return uiString(R.string.map_marker_summary,
+                nonEmpty(marker.title, uiString(R.string.map_marker_fallback)), position);
     }
 
     private void showMapMarkerDetail(MapMarker marker) {
         showInformationPanel(
-                nonEmpty(marker.title, getString(R.string.map_marker_title)),
-                getString(R.string.map_marker_detail,
-                        nonEmpty(marker.position, getString(R.string.common_not_set)),
-                        nonEmpty(marker.note, getString(R.string.map_marker_no_note))));
+                nonEmpty(marker.title, uiString(R.string.map_marker_title)),
+                uiString(R.string.map_marker_detail,
+                        nonEmpty(marker.position, uiString(R.string.common_not_set)),
+                        nonEmpty(marker.note, uiString(R.string.map_marker_no_note))));
     }
 
     private void showMapMarkerEditor(AlertDialog[] parentDialogHolder, MapMarker editingMarker) {
@@ -10774,26 +11313,26 @@ public class AssistantActivity extends Activity {
 
     private void addMapMarkerInlineEditor(LinearLayout panel, MapMarker editingMarker) {
         boolean editing = editingMarker != null;
-        LinearLayout card = inlineEditorCard(panel, getString(editing
+        LinearLayout card = inlineEditorCard(panel, uiString(editing
                 ? R.string.map_marker_edit : R.string.map_marker_add));
 
-        TextView titleLabel = text(getString(R.string.map_marker_name), 12, MUTED, true);
+        TextView titleLabel = text(uiString(R.string.map_marker_name), 12, MUTED, true);
         card.addView(titleLabel, new LinearLayout.LayoutParams(-1, dp(22)));
         EditText titleInput = inlineEditText(editing ? editingMarker.title : "",
-                getString(R.string.map_marker_name_hint));
+                uiString(R.string.map_marker_name_hint));
         card.addView(titleInput, blockParams(42, 0, 8));
 
-        TextView positionLabel = text(getString(R.string.map_marker_position),
+        TextView positionLabel = text(uiString(R.string.map_marker_position),
                 12, MUTED, true);
         card.addView(positionLabel, new LinearLayout.LayoutParams(-1, dp(22)));
         EditText positionInput = inlineEditText(editing ? editingMarker.position : "",
-                getString(R.string.map_marker_position_hint));
+                uiString(R.string.map_marker_position_hint));
         card.addView(positionInput, blockParams(42, 0, 8));
 
-        TextView noteLabel = text(getString(R.string.map_marker_note), 12, MUTED, true);
+        TextView noteLabel = text(uiString(R.string.map_marker_note), 12, MUTED, true);
         card.addView(noteLabel, new LinearLayout.LayoutParams(-1, dp(22)));
         EditText noteInput = inlineEditText(editing ? editingMarker.note : "",
-                getString(R.string.map_marker_note_hint));
+                uiString(R.string.map_marker_note_hint));
         noteInput.setSingleLine(false);
         noteInput.setMinLines(4);
         noteInput.setGravity(Gravity.TOP | Gravity.LEFT);
@@ -10802,14 +11341,14 @@ public class AssistantActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         card.addView(actions, new LinearLayout.LayoutParams(-1, dp(48)));
-        actions.addView(editorButton(getString(R.string.common_cancel), () -> {
+        actions.addView(editorButton(uiString(R.string.common_cancel), () -> {
             editingMapMarkerInline = null;
             creatingMapMarkerInline = false;
             rebuildContent();
         }));
-        actions.addView(editorButton(getString(R.string.common_save), () -> {
+        actions.addView(editorButton(uiString(R.string.common_save), () -> {
             String title = nonEmpty(titleInput.getText().toString(),
-                    getString(R.string.map_marker_fallback));
+                    uiString(R.string.map_marker_fallback));
             String position = positionInput.getText().toString().trim();
             String note = noteInput.getText().toString().trim();
             if (editing) {
@@ -10829,22 +11368,282 @@ public class AssistantActivity extends Activity {
     private void copyMapMarker(MapMarker marker) {
         ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (manager == null) {
-            showErrorAction(getString(R.string.map_marker_copy_failed));
+            showErrorAction(uiString(R.string.map_marker_copy_failed));
             return;
         }
-        String content = getString(R.string.map_marker_clipboard_content,
-                nonEmpty(marker.title, getString(R.string.map_marker_fallback)),
-                nonEmpty(marker.position, getString(R.string.map_marker_position_missing)),
+        String content = uiString(R.string.map_marker_clipboard_content,
+                nonEmpty(marker.title, uiString(R.string.map_marker_fallback)),
+                nonEmpty(marker.position, uiString(R.string.map_marker_position_missing)),
                 nonEmpty(marker.note, ""));
         manager.setPrimaryClip(ClipData.newPlainText(
-                nonEmpty(marker.title, getString(R.string.map_marker_title)), content));
-        showAction(getString(R.string.map_marker_copied));
+                nonEmpty(marker.title, uiString(R.string.map_marker_title)), content));
+        showAction(uiString(R.string.map_marker_copied));
     }
+
+    private GuideAskSearch.Source pendingGuideAskSource;
+    private GuideAskSession guideAskSession = new GuideAskSession();
+    private GuideAskPanel guideConversationPanel;
+    private boolean guideLibraryVisible;
+    private GuideEntry lastGuideRead;
+    private boolean guideArchiveTabVisible;
 
     private void showGuidePanel() {
         switchPlayScreen(SCREEN_GUIDE);
     }
 
+    private View createGuideConversationPage() {
+        GameProfile profile = selectedProfile;
+        List<GuideEntry> guides = new ArrayList<>();
+        for (GuideEntry guide : profile.guides) {
+            if (isInlineTextGuide(guide) || GuideEntry.TYPE_LINK.equals(guide.type)) {
+                guides.add(guide);
+            }
+        }
+
+        GuideAskPanel[] holder = new GuideAskPanel[1];
+        GuideRomObservation[] observedGame = new GuideRomObservation[1];
+        int[] probeGeneration = {0};
+        if (guideConversationGameChanged(GameContextTracker.latest())) {
+            guideAskSession = new GuideAskSession();
+        }
+        Button library = pageActionButton(uiString(R.string.guide_library),
+                R.drawable.ic_guide, () -> showGuideLibrary(true));
+        bindGuideLibrarySwipe(library, true);
+        GuideAskPanel panel = new GuideAskPanel(this, guides, profile,
+                nonEmpty(profile.packageHint, ""), library, guideAskSession,
+                new GuideAskPanel.Listener() {
+                    @Override public void afterTextInput(Runnable action) {
+                        runAfterTextInputFocusRelease(action);
+                    }
+
+                    @Override public void observeRom(
+                            java.util.function.Consumer<GuideRomObservation> callback) {
+                        observedGame[0] = null;
+                        int request = ++probeGeneration[0];
+                        long started = System.currentTimeMillis();
+                        ThorAccessibilityService service = ThorAccessibilityService.getInstance();
+                        if (service != null) service.refreshForegroundApp();
+                        ForegroundAppTracker.Snapshot foreground = ForegroundAppTracker.latest();
+                        final ForegroundAppTracker.Snapshot upper = foreground != null
+                                && foreground.displayId == Display.DEFAULT_DISPLAY
+                                && foreground.observedAtMs >= started ? foreground : null;
+                        GameContextSnapshot prior = GameContextTracker.latest();
+                        if (upper == null && gameContextController != null && gameContextRouteAvailable()) {
+                            java.util.function.Consumer<ShizukuGameContextController.GuideRead> finish =
+                                    reading -> {
+                                if (request != probeGeneration[0] || !isOpen()) return;
+                                probeGeneration[0]++;
+                                UpperGameActivity shell = reading == null ? null : reading.upper;
+                                ForegroundAppTracker.Snapshot scope = shell == null ? null : shell.foreground;
+                                GameContextSnapshot rom = reading == null ? GameContextSnapshot.UNKNOWN : reading.game;
+                                GuideNativeGame app = GuideNativeGame.detect(AssistantActivity.this, scope, profile);
+                                finishObservation(new GuideRomObservation(scope, scope, rom,
+                                        prior, "", profiles, app, shell), callback);
+                            };
+                            uiHandler.postDelayed(() -> finish.accept(null), 3800L);
+                            gameContextController.readUpperForGuide(finish);
+                            return;
+                        }
+                        GuideNativeGame nativeApp = GuideNativeGame.detect(
+                                AssistantActivity.this, upper, profile);
+                        if (nativeApp != null) {
+                            finishObservation(new GuideRomObservation(upper, upper,
+                                    GameContextSnapshot.UNKNOWN, prior, "", profiles, nativeApp), callback);
+                            return;
+                        }
+                        GameContextSnapshot[] reply = {null};
+                        String[] history = {null};
+                        Runnable finish = () -> {
+                            if (request != probeGeneration[0] || !isOpen()) return;
+                            probeGeneration[0]++;
+                            finishObservation(new GuideRomObservation(upper, foreground,
+                                    reply[0] == null ? GameContextSnapshot.UNKNOWN : reply[0],
+                                    prior, nonEmpty(history[0], ""), profiles), callback);
+                        };
+                        Runnable finishIfReady = () -> {
+                            if (reply[0] != null && (reply[0].state != GameContextSnapshot.State.UNKNOWN
+                                    || history[0] != null)) finish.run();
+                        };
+                        uiHandler.postDelayed(finish, 1500L);
+                        String pkg = foreground == null || foreground.displayId != Display.DEFAULT_DISPLAY
+                                ? "" : foreground.packageName;
+                        GuideRetroArchHistory.read(pkg, title -> runOnUiThread(() -> {
+                            history[0] = title;
+                            finishIfReady.run();
+                        }));
+                        if (gameContextController == null || upper == null) {
+                            reply[0] = GameContextSnapshot.UNKNOWN;
+                            finishIfReady.run();
+                        } else {
+                            gameContextController.readForGuide(upper, snapshot -> runOnUiThread(() -> {
+                                reply[0] = snapshot;
+                                finishIfReady.run();
+                            }));
+                        }
+                    }
+
+                    private void finishObservation(GuideRomObservation result,
+                            java.util.function.Consumer<GuideRomObservation> callback) {
+                        observedGame[0] = result;
+                        HeimdallStabilityDiagnostics.recordGameContextDiagnostic(
+                                AssistantActivity.this, "guide probe state=" + result.game.state
+                                + " scope=" + (result.privilegedActivity != null ? "privileged"
+                                    : result.upper != null ? "accessibility" : "unavailable")
+                                + " historyCandidate=" + result.usesHistory()
+                                + " bindings=" + result.boundTitles.size());
+                        callback.accept(result);
+                    }
+
+                    @Override public void validateBeforeDelivery(
+                            java.util.function.Consumer<Boolean> callback) {
+                        GuideRomObservation expected = observedGame[0];
+                        if (expected == null || expected.privilegedActivity == null
+                                || gameContextController == null) {
+                            callback.accept(true);
+                            return;
+                        }
+                        boolean[] completed = {false};
+                        java.util.function.Consumer<ShizukuGameContextController.GuideRead> finish = reading -> {
+                            if (completed[0]) return;
+                            completed[0] = true;
+                            callback.accept(isOpen() && expected.matchesFreshRead(reading, guideAskSession.game));
+                        };
+                        uiHandler.postDelayed(() -> finish.accept(null), 3800L);
+                        gameContextController.readUpperForGuide(finish);
+                    }
+
+                    @Override public boolean isOpen() {
+                        return selectedProfile == profile && activeScreen == SCREEN_GUIDE
+                                && !guideLibraryVisible && viewingGuideInline == null
+                                && editingGuideTypeInline == null && holder[0] != null
+                                && holder[0].isAttachedToWindow();
+                    }
+
+                    @Override public boolean isCurrent() {
+                        if (!isOpen()) return false;
+                        GuideRomObservation observed = observedGame[0];
+                        if (!guideObservationChanged(observed, GameContextTracker.latest())) return true;
+                        showAction(uiString(R.string.guide_ask_game_changed));
+                        return false;
+                    }
+
+                    @Override public void onSource(GuideAskSearch.Source source) {
+                        if (source.guide != null) {
+                            if (selectedProfile == profile && profile.guides.contains(source.guide)) {
+                                pendingGuideAskSource = source;
+                                openGuide(source.guide);
+                            } else {
+                                showErrorAction(uiString(R.string.guide_ask_source_failed));
+                            }
+                            return;
+                        }
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(source.url)));
+                        } catch (Exception failure) {
+                            showErrorAction(uiString(R.string.guide_ask_source_failed));
+                        }
+                    }
+
+                    @Override public void onServiceSettings() {
+                        if (!isOpen()) return;
+                        activeSettingsSection = SETTINGS_TRANSLATION;
+                        settingsGuideAiSelected = true;
+                        settingsAiEditorVisible = false;
+                        showSettingsPanel();
+                    }
+
+                    @Override public void onGameChanged() {
+                        if (!isOpen()) return;
+                        guideAskSession = new GuideAskSession();
+                        refreshCurrentPlayContent(SCREEN_GUIDE);
+                    }
+                });
+        holder[0] = panel;
+        guideConversationPanel = panel;
+        panel.setForegroundGame(GuideNativeGame.detect(
+                this, ForegroundAppTracker.latest(), profile));
+        for (EditText input : panel.inputs()) bindTextInputFocus(input);
+        panel.post(panel::refreshGameTitle);
+        return panel;
+    }
+
+    private void syncGuideForeground(ForegroundAppTracker.Snapshot foreground) {
+        if (activeScreen != SCREEN_GUIDE || guideLibraryVisible || viewingGuideInline != null
+                || editingGuideTypeInline != null || guideConversationPanel == null
+                || !guideConversationPanel.isAttachedToWindow()) return;
+        GameContextSnapshot snapshot = GameContextTracker.latest();
+        if (guideConversationGameChanged(snapshot)) {
+            resetGuideConversationIfGameChanged(snapshot);
+            return;
+        }
+        guideConversationPanel.setForegroundGame(GuideNativeGame.detect(this, foreground, selectedProfile));
+    }
+
+    private boolean guideConversationGameChanged(GameContextSnapshot snapshot) {
+        return guideObservationChanged(guideAskSession.observation, snapshot);
+    }
+
+    private boolean guideObservationChanged(GuideRomObservation observation,
+            GameContextSnapshot snapshot) {
+        return observation != null
+                && ((observation.nativeApp != null && ForegroundAppTracker.isUpperLauncherVisible())
+                    || observation.changed(ForegroundAppTracker.latest(), snapshot, guideAskSession.game));
+    }
+
+    private void resetGuideConversationIfGameChanged(GameContextSnapshot snapshot) {
+        if (!guideConversationGameChanged(snapshot)) return;
+        guideAskSession = new GuideAskSession();
+        if (activeScreen == SCREEN_GUIDE && !guideLibraryVisible
+                && viewingGuideInline == null && editingGuideTypeInline == null) {
+            refreshCurrentPlayContent(SCREEN_GUIDE);
+            showAction(uiString(R.string.guide_ask_game_changed));
+        }
+    }
+
+    private void showGuideLibrary(boolean visible) {
+        if (releaseTextInputFocusThen(() -> showGuideLibrary(visible))) return;
+        guideLibraryVisible = visible;
+        refreshCurrentPlayContent(SCREEN_GUIDE);
+    }
+
+    private void bindGuideLibrarySwipe(View handle, boolean opening) {
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            private float startX;
+            private float startY;
+
+            @Override public boolean onTouch(View view, MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    startX = event.getRawX();
+                    startY = event.getRawY();
+                } else if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                    float dx = event.getRawX() - startX;
+                    if ((opening ? -dx : dx) > dp(40)
+                            && Math.abs(dx) > Math.abs(event.getRawY() - startY)) {
+                        view.setPressed(false);
+                        showGuideLibrary(opening);
+                        return true;
+                    }
+                }
+                return false;
+            }
+        });
+    }
+
+    private View createGuideAskHistory() {
+        return new GuideAskHistoryPanel(this, url -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            } catch (Exception unavailable) {
+                showErrorAction(uiString(R.string.guide_ask_source_failed));
+            }
+        }, (question, remove) -> showSettingsDecisionPanel(
+                uiString(R.string.guide_ask_history_delete),
+                uiString(R.string.guide_ask_history_delete_message,
+                        GuideAskSearch.bounded(question, 120)),
+                null, null, uiString(R.string.common_delete), remove),
+                removed -> guideAskSession.forgetSaved(
+                        removed.optLong("time"), removed.optString("question")));
+    }
     private View createGuidePage() {
         if (viewingGuideInline != null) {
             return createGuideReaderPage(viewingGuideInline);
@@ -10852,84 +11651,240 @@ public class AssistantActivity extends Activity {
         if (editingGuideTypeInline != null) {
             return createGuideEditorPage(editingGuideTypeInline, editingGuideInline);
         }
-        ScrollView scroller = new ScrollView(this);
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(8);
-        panel.setPadding(pad, pad, pad, pad);
-        panel.setBackground(HeimdallUi.isFreyaFamily(this)
-                ? HeimdallUi.cncFlush(this, 12)
-                : HeimdallUi.surfacePanel(this, 12));
-        scroller.addView(panel, new ScrollView.LayoutParams(-1, -2));
+        if (!guideLibraryVisible && selectedProfile != null) {
+            return createGuideConversationPage();
+        }
+        return createGuideLibraryPage();
+    }
 
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, dp(46));
-        actionParams.setMargins(0, dp(2), 0, dp(8));
-        panel.addView(actions, actionParams);
-        actions.addView(pageActionButton(getString(R.string.guide_add_note), R.drawable.ic_edit,
-                () -> showGuideEditor(null, GuideEntry.TYPE_NOTE, null)));
-        actions.addView(pageActionButton(getString(R.string.guide_add_link), R.drawable.ic_open_external,
-                () -> showGuideEditor(null, GuideEntry.TYPE_LINK, null)));
-        actions.addView(pageActionButton(getString(R.string.guide_add_file), R.drawable.ic_add,
-                () -> showGuideEditor(null, GuideEntry.TYPE_FILE, null)));
+    private View createGuideLibraryPage() {
+        GameProfile profile = selectedProfile;
+        LinearLayout root = createLibrarySurface();
+        Button back = null;
+        if (profile != null) {
+            back = LibraryPageUi.action(this, "", () -> showGuideLibrary(false));
+            back.setContentDescription(uiString(R.string.guide_ask_title));
+            back.setGravity(Gravity.CENTER);
+            setLeftIcon(back, R.drawable.ic_arrow_back, HeimdallUi.textColor(this), dp(19));
+            bindGuideLibrarySwipe(back, false);
+        }
+        root.addView(libraryHeader(uiString(R.string.guide_library), back,
+                profile == null ? null : () -> showGuideAddActions(profile)));
+        if (profile == null) return root;
 
-        if (selectedProfile.guides.isEmpty()) {
-            TextView empty = text(getString(R.string.guide_empty), 13, MUTED, false);
-            empty.setGravity(Gravity.CENTER);
-            empty.setBackground(HeimdallUi.isFreyaFamily(this)
-                    ? HeimdallUi.cncMenuPanel(this, HeimdallUi.RADIUS_CARD)
-                    : HeimdallUi.insetPanel(this, HeimdallUi.RADIUS_CARD));
-            panel.addView(empty, new LinearLayout.LayoutParams(-1, dp(96)));
+        FrameLayout content = new FrameLayout(this);
+        LinearLayout tabs = new LinearLayout(this);
+        root.addView(tabs, new LinearLayout.LayoutParams(-1, dp(43)));
+        Button guides = LibraryPageUi.action(this, uiString(R.string.library_guide_materials),
+                () -> selectGuideLibraryTab(false, content));
+        Button archive = LibraryPageUi.action(this, uiString(R.string.guide_ask_history),
+                () -> selectGuideLibraryTab(true, content));
+        tabs.addView(guides, new LinearLayout.LayoutParams(0, -1, 1));
+        tabs.addView(archive, new LinearLayout.LayoutParams(0, -1, 1));
+        content.addView(createGuideMaterials(profile), new FrameLayout.LayoutParams(-1, -1));
+        guides.setOnClickListener(view -> updateGuideLibraryTab(false, content, guides, archive));
+        archive.setOnClickListener(view -> updateGuideLibraryTab(true, content, guides, archive));
+        updateGuideLibraryTab(guideArchiveTabVisible, content, guides, archive);
+        root.addView(LibraryPageUi.divider(this));
+        root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        return root;
+    }
+
+    private void updateGuideLibraryTab(boolean archiveVisible, FrameLayout content,
+            Button guides, Button archive) {
+        selectGuideLibraryTab(archiveVisible, content);
+        LibraryPageUi.styleTab(guides, !archiveVisible);
+        LibraryPageUi.styleTab(archive, archiveVisible);
+    }
+
+    private void selectGuideLibraryTab(boolean archiveVisible, FrameLayout content) {
+        guideArchiveTabVisible = archiveVisible;
+        if (archiveVisible && content.getChildCount() == 1) {
+            content.addView(createGuideAskHistory(), new FrameLayout.LayoutParams(-1, -1));
+        }
+        content.getChildAt(0).setVisibility(archiveVisible ? View.GONE : View.VISIBLE);
+        if (content.getChildCount() > 1) {
+            content.getChildAt(1).setVisibility(archiveVisible ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private View createGuideMaterials(GameProfile profile) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
+
+        GuideEntry resume = lastGuideRead != null && profile.guides.contains(lastGuideRead)
+                ? lastGuideRead : profile.guides.stream()
+                .filter(guide -> isInlineTextGuide(guide)
+                        && (guide.readerAnchor > 0 || guide.readerScrollY > 0))
+                .findFirst().orElse(null);
+        if (resume != null) {
+            addLibrarySectionLabel(list, R.string.library_continue_reading);
+            list.addView(LibraryPageUi.row(this, R.drawable.ic_guide, guideLibraryTitle(resume),
+                    uiString(R.string.library_last_read), () -> openLibraryGuide(profile, resume), null));
+        }
+
+        if (profile.guides.isEmpty()) {
+            addLibraryEmptyMessage(list, R.string.guide_empty);
         } else {
-            for (int i = 0; i < selectedProfile.guides.size(); i++) {
-                final int index = i;
-                GuideEntry guide = selectedProfile.guides.get(i);
-                LinearLayout row = listActionRow(guideLabel(guide),
-                        () -> openGuide(guide),
-                        () -> showGuideEditor(null, guide.type, guide));
-            row.addView(iconButton(R.drawable.ic_copy, getString(GuideEntry.TYPE_LINK.equals(guide.type)
-                            ? R.string.guide_copy_link : R.string.guide_copy_content), false,
-                        () -> copyGuideContent(guide)), iconButtonParams());
-
-            row.addView(iconButton(R.drawable.ic_edit, getString(R.string.guide_edit), false,
-                        () -> showGuideEditor(null, guide.type, guide)), iconButtonParams());
-
-            row.addView(iconButton(R.drawable.ic_trash, getString(R.string.guide_delete), true, () -> {
-                    selectedProfile.guides.remove(index);
-                    ProfileStore.saveProfiles(this, profiles);
-                    if (editingGuideInline == guide) {
-                        editingGuideInline = null;
-                        editingGuideTypeInline = null;
-                    }
-                    if (viewingGuideInline == guide) {
-                        flushGuideReadingPosition();
-                        viewingGuideInline = null;
-                        guideReaderFullscreen = false;
-                        invalidateGuideTextCache();
-                    }
-                    showGuidePanel();
-                }), iconButtonParams());
-                panel.addView(row, new LinearLayout.LayoutParams(-1, dp(56)));
+            addLibrarySectionLabel(list, R.string.library_all_guides);
+            for (int i = 0; i < profile.guides.size(); i++) {
+                GuideEntry guide = profile.guides.get(i);
+                if (i > 0) list.addView(LibraryPageUi.divider(this));
+                int typeRes = R.string.guide_type_note;
+                int icon = R.drawable.ic_edit;
+                if (GuideEntry.TYPE_LINK.equals(guide.type)) {
+                    typeRes = R.string.guide_type_link;
+                    icon = R.drawable.ic_open_external;
+                } else if (GuideEntry.TYPE_FILE.equals(guide.type)) {
+                    typeRes = R.string.guide_type_file;
+                    icon = R.drawable.ic_guide;
+                }
+                list.addView(LibraryPageUi.row(this, icon, guideLibraryTitle(guide), uiString(typeRes),
+                        () -> openLibraryGuide(profile, guide),
+                        () -> showGuideEntryActions(profile, guide)));
             }
         }
-
-        return scroller;
+        return scroll;
     }
 
-    private String guideLabel(GuideEntry guide) {
-        String prefix;
-        if (GuideEntry.TYPE_LINK.equals(guide.type)) {
-            prefix = getString(R.string.guide_type_link);
-        } else if (GuideEntry.TYPE_FILE.equals(guide.type)) {
-            prefix = getString(R.string.guide_type_file);
-        } else {
-            prefix = getString(R.string.guide_type_note);
+    private void openLibraryGuide(GameProfile profile, GuideEntry guide) {
+        if (selectedProfile == profile && profile.guides.contains(guide)) openGuide(guide);
+    }
+
+    private String guideLibraryTitle(GuideEntry guide) {
+        return nonEmpty(guide.title, uiString(R.string.common_guide_fallback));
+    }
+
+    private void showGuideAddActions(GameProfile profile) {
+        showLibraryActions(uiString(R.string.library_add),
+                new int[] { R.string.guide_add_note, R.string.guide_add_link, R.string.guide_add_file },
+                () -> addGuideFromLibrary(profile, GuideEntry.TYPE_NOTE),
+                () -> addGuideFromLibrary(profile, GuideEntry.TYPE_LINK),
+                () -> addGuideFromLibrary(profile, GuideEntry.TYPE_FILE));
+    }
+
+    private void addGuideFromLibrary(GameProfile profile, String type) {
+        if (selectedProfile == profile) showGuideEditor(null, type, null);
+    }
+
+    private void showGuideEntryActions(GameProfile profile, GuideEntry guide) {
+        int copyLabel = GuideEntry.TYPE_LINK.equals(guide.type)
+                ? R.string.guide_copy_link : R.string.guide_copy_content;
+        showLibraryActions(guideLibraryTitle(guide),
+                new int[] { copyLabel, R.string.guide_edit, R.string.guide_delete },
+                () -> {
+                    if (selectedProfile == profile && profile.guides.contains(guide)) {
+                        copyGuideContent(guide);
+                    }
+                }, () -> {
+                    if (selectedProfile == profile && profile.guides.contains(guide)) {
+                        showGuideEditor(null, guide.type, guide);
+                    }
+                }, () -> deleteGuideFromLibrary(profile, guide));
+    }
+
+    private void deleteGuideFromLibrary(GameProfile profile, GuideEntry guide) {
+        if (selectedProfile != profile || !profile.guides.remove(guide)) return;
+        ProfileStore.saveProfiles(this, profiles);
+        if (lastGuideRead == guide) lastGuideRead = null;
+        if (editingGuideInline == guide) {
+            editingGuideInline = null;
+            editingGuideTypeInline = null;
         }
-        return getString(R.string.guide_row_summary, prefix,
-                nonEmpty(guide.title, getString(R.string.common_guide_fallback)));
+        if (viewingGuideInline == guide) {
+            flushGuideReadingPosition();
+            viewingGuideInline = null;
+            guideReaderFullscreen = false;
+            invalidateGuideTextCache();
+        }
+        showGuidePanel();
     }
 
+    private LinearLayout createLibrarySurface() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(12), 0, dp(12), dp(6));
+        root.setBackground(HeimdallUi.isFreyaFamily(this)
+                ? HeimdallUi.cncFlush(this, 12)
+                : HeimdallUi.surfacePanel(this, 12));
+        return root;
+    }
+
+    private View libraryHeader(String title, Button back, Runnable add) {
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setMinimumHeight(dp(53));
+        if (back != null) header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        TextView name = LibraryPageUi.label(this, title, HeimdallUi.TYPE_EDITOR_TITLE, true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            name.setAccessibilityHeading(true);
+        }
+        header.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        if (add != null) {
+            Button button = LibraryPageUi.action(this, uiString(R.string.library_add), add);
+            setLeftIcon(button, R.drawable.ic_add, HeimdallUi.accent(this), dp(17));
+            button.setCompoundDrawablePadding(dp(4));
+            header.addView(button, new LinearLayout.LayoutParams(-2, dp(44)));
+        }
+        return header;
+    }
+
+    private void addLibrarySectionLabel(LinearLayout list, int labelRes) {
+        TextView label = LibraryPageUi.label(this, uiString(labelRes), HeimdallUi.TYPE_HELP, true);
+        label.setTextColor(HeimdallUi.mutedTextColor(this));
+        label.setPadding(dp(4), dp(14), 0, dp(3));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            label.setAccessibilityHeading(true);
+        }
+        list.addView(label, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void addLibraryEmptyMessage(LinearLayout list, int messageRes) {
+        TextView empty = LibraryPageUi.label(this, uiString(messageRes), HeimdallUi.TYPE_BODY, false);
+        empty.setTextColor(HeimdallUi.mutedTextColor(this));
+        empty.setPadding(dp(4), dp(18), dp(4), dp(12));
+        list.addView(empty, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void showLibraryActions(String title, int[] labels, Runnable... actions) {
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setPadding(dp(14), dp(8), dp(14), dp(8));
+        shell.setBackground(HeimdallUi.isFreyaFamily(this)
+                ? HeimdallUi.cncFlush(this, HeimdallUi.RADIUS_PANEL)
+                : HeimdallUi.glassSurface(this, ThemeGlassColors.OVERLAY,
+                        HeimdallUi.RADIUS_PANEL, 2));
+        PanelOverlay[] overlay = new PanelOverlay[1];
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = LibraryPageUi.label(this, title, HeimdallUi.TYPE_EDITOR_TITLE, true);
+        name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            name.setAccessibilityHeading(true);
+        }
+        header.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        Button close = gridCloseButton(() -> dismissPanelAnimated(overlay[0]));
+        close.setContentDescription(uiString(R.string.common_close));
+        header.addView(close, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        shell.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        for (int i = 0; i < labels.length; i++) {
+            Runnable action = actions[i];
+            if (action == null) continue;
+            shell.addView(LibraryPageUi.divider(this));
+            Button button = LibraryPageUi.action(this, uiString(labels[i]),
+                    () -> dismissPanelAnimated(overlay[0], action));
+            button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            shell.addView(button, new LinearLayout.LayoutParams(-1, dp(48)));
+        }
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                settingsOverlayWidth(500), -2, Gravity.CENTER);
+        params.setMargins(dp(12), dp(12), dp(12), dp(12));
+        overlay[0] = showPanelOverlay(shell, params, null);
+    }
     private void showGuideEditor(AlertDialog[] parentDialogHolder, String type, GuideEntry editingGuide) {
         flushGuideReadingPosition();
         invalidateGuideTextCache();
@@ -10959,9 +11914,27 @@ public class AssistantActivity extends Activity {
         editor.setBackground(HeimdallUi.isFreyaFamily(this)
                 ? HeimdallUi.cncMenuPanel(this, 10)
                 : HeimdallUi.insetPanel(this, 10));
-        panel.addView(editor, new LinearLayout.LayoutParams(-1, 0, 1));
+        if (noteType) {
+            ScrollView noteViewport = new ScrollView(this);
+            int minEditorHeight = dp(300);
+            FrameLayout noteForm = new FrameLayout(this);
+            noteForm.addView(editor, new FrameLayout.LayoutParams(-1, minEditorHeight));
+            noteViewport.addView(noteForm, new ScrollView.LayoutParams(-1, -2));
+            noteViewport.addOnLayoutChangeListener((view, left, top, right, bottom,
+                    oldLeft, oldTop, oldRight, oldBottom) -> {
+                ViewGroup.LayoutParams params = editor.getLayoutParams();
+                int height = Math.max(minEditorHeight, bottom - top);
+                if (params.height != height) {
+                    params.height = height;
+                    editor.setLayoutParams(params);
+                }
+            });
+            panel.addView(noteViewport, new LinearLayout.LayoutParams(-1, 0, 1));
+        } else {
+            panel.addView(editor, new LinearLayout.LayoutParams(-1, 0, 1));
+        }
 
-        TextView editorTitle = text(getString(editing
+        TextView editorTitle = text(uiString(editing
                         ? R.string.guide_edit_title : R.string.guide_add_title),
                 13, PRIMARY, true);
         editorTitle.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
@@ -10971,7 +11944,7 @@ public class AssistantActivity extends Activity {
                 ? (editingGuide.title == null ? "" : editingGuide.title)
                 : (fileType ? "" : defaultGuideTitle(type));
         EditText titleInput = inlineEditText(initialTitle,
-                getString(R.string.guide_title));
+                uiString(R.string.guide_title));
 
         final GuideFileTitleState fileTitleState;
         if (fileType) {
@@ -11010,7 +11983,7 @@ public class AssistantActivity extends Activity {
             titleRow.setGravity(Gravity.CENTER_VERTICAL);
             editor.addView(titleRow, new LinearLayout.LayoutParams(-1, dp(48)));
 
-            TextView titleLabel = text(getString(R.string.guide_title), 12, MUTED, true);
+            TextView titleLabel = text(uiString(R.string.guide_title), 12, MUTED, true);
             titleLabel.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
             titleRow.addView(titleLabel, new LinearLayout.LayoutParams(dp(58), -1));
 
@@ -11018,7 +11991,7 @@ public class AssistantActivity extends Activity {
             titleParams.setMargins(0, dp(3), dp(6), dp(3));
             titleRow.addView(titleInput, titleParams);
 
-            Button importButton = actionButton(getString(R.string.guide_import_text),
+            Button importButton = actionButton(uiString(R.string.guide_import_text),
                     () -> chooseGuideTextFile(contentInput));
             HeimdallUi.applySecondaryButton(this, importButton);
             importButton.setTextSize(HeimdallUi.TYPE_BUTTON_COMPACT);
@@ -11046,7 +12019,7 @@ public class AssistantActivity extends Activity {
             form.setPadding(0, dp(2), 0, dp(8));
             formScroll.addView(form, new ScrollView.LayoutParams(-1, -2));
 
-            TextView titleLabel = text(getString(R.string.guide_title), 12, MUTED, true);
+            TextView titleLabel = text(uiString(R.string.guide_title), 12, MUTED, true);
             form.addView(titleLabel, new LinearLayout.LayoutParams(-1, dp(26)));
             form.addView(titleInput, blockParams(42, 0, 8));
 
@@ -11061,7 +12034,7 @@ public class AssistantActivity extends Activity {
                 LinearLayout fileActions = new LinearLayout(this);
                 fileActions.setOrientation(LinearLayout.HORIZONTAL);
                 form.addView(fileActions, new LinearLayout.LayoutParams(-1, dp(48)));
-                fileActions.addView(editorButton(getString(R.string.guide_choose_file),
+                fileActions.addView(editorButton(uiString(R.string.guide_choose_file),
                         () -> chooseGuideFile(fileSummary, fileUriDraft,
                                 titleInput, fileTitleState)));
             } else {
@@ -11079,16 +12052,16 @@ public class AssistantActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         editor.addView(actions, new LinearLayout.LayoutParams(-1, dp(48)));
-        actions.addView(editorButton(getString(R.string.common_cancel), () -> {
+        actions.addView(editorButton(uiString(R.string.common_cancel), () -> {
             editingGuideInline = null;
             editingGuideTypeInline = null;
             showGuidePanel();
         }));
-        actions.addView(editorButton(getString(R.string.common_save), () -> {
+        actions.addView(editorButton(uiString(R.string.common_save), () -> {
             String content = fileType ? fileUriDraft[0].trim()
                     : contentInput.getText().toString().trim();
             if (content.length() == 0) {
-                showErrorAction(getString(R.string.guide_content_required));
+                showErrorAction(uiString(R.string.guide_content_required));
                 return;
             }
             if (editing) {
@@ -11109,7 +12082,7 @@ public class AssistantActivity extends Activity {
             ProfileStore.saveProfiles(this, profiles);
             editingGuideInline = null;
             editingGuideTypeInline = null;
-            showAction(getString(editing ? R.string.guide_updated : R.string.guide_saved));
+            showAction(uiString(editing ? R.string.guide_updated : R.string.guide_saved));
             showGuidePanel();
         }));
         return panel;
@@ -11124,7 +12097,7 @@ public class AssistantActivity extends Activity {
             }
         }
         TextView summary = text(nonEmpty(displayName,
-                nonEmpty(fallbackTitle, getString(R.string.guide_no_file))),
+                nonEmpty(fallbackTitle, uiString(R.string.guide_no_file))),
                 12, TEXT, false);
         summary.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         summary.setPadding(dp(10), dp(6), dp(10), dp(6));
@@ -11137,13 +12110,13 @@ public class AssistantActivity extends Activity {
     private void copyGuideContent(GuideEntry guide) {
         ClipboardManager manager = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (manager == null) {
-            showErrorAction(getString(R.string.map_marker_copy_failed));
+            showErrorAction(uiString(R.string.map_marker_copy_failed));
             return;
         }
         String content = GuideEntry.TYPE_LINK.equals(guide.type) ? guideUri(guide).toString() : guide.content;
         manager.setPrimaryClip(ClipData.newPlainText(
-                nonEmpty(guide.title, getString(R.string.common_guide_fallback)), content));
-        showAction(getString(GuideEntry.TYPE_LINK.equals(guide.type)
+                nonEmpty(guide.title, uiString(R.string.common_guide_fallback)), content));
+        showAction(uiString(GuideEntry.TYPE_LINK.equals(guide.type)
                 ? R.string.guide_link_copied : R.string.guide_copied));
     }
 
@@ -11166,7 +12139,7 @@ public class AssistantActivity extends Activity {
             startActivityForResult(intent, REQUEST_GUIDE_FILE);
         } catch (Exception ex) {
             clearPendingGuideFileSelection();
-            showErrorAction(getString(R.string.error_system_file_picker));
+            showErrorAction(uiString(R.string.error_system_file_picker));
         }
     }
 
@@ -11191,28 +12164,28 @@ public class AssistantActivity extends Activity {
         try {
             startActivityForResult(intent, REQUEST_GUIDE_TEXT_FILE);
         } catch (Exception ex) {
-            showErrorAction(getString(R.string.error_system_file_picker));
+            showErrorAction(uiString(R.string.error_system_file_picker));
         }
     }
 
     private String defaultGuideTitle(String type) {
         if (GuideEntry.TYPE_LINK.equals(type)) {
-            return getString(R.string.guide_default_link);
+            return uiString(R.string.guide_default_link);
         }
         if (GuideEntry.TYPE_FILE.equals(type)) {
-            return getString(R.string.guide_default_file);
+            return uiString(R.string.guide_default_file);
         }
-        return getString(R.string.guide_default_note);
+        return uiString(R.string.guide_default_note);
     }
 
     private String guideContentLabel(String type) {
         if (GuideEntry.TYPE_LINK.equals(type)) {
-            return getString(R.string.guide_field_link);
+            return uiString(R.string.guide_field_link);
         }
         if (GuideEntry.TYPE_FILE.equals(type)) {
-            return getString(R.string.guide_field_file);
+            return uiString(R.string.guide_field_file);
         }
-        return getString(R.string.guide_field_note);
+        return uiString(R.string.guide_field_note);
     }
 
     private String guideHint(String type) {
@@ -11220,19 +12193,19 @@ public class AssistantActivity extends Activity {
             return "https://...";
         }
         if (GuideEntry.TYPE_FILE.equals(type)) {
-            return getString(R.string.guide_file_hint);
+            return uiString(R.string.guide_file_hint);
         }
-        return getString(R.string.guide_note_hint);
+        return uiString(R.string.guide_note_hint);
     }
 
     private String guideHelp(String type) {
         if (GuideEntry.TYPE_LINK.equals(type)) {
-            return getString(R.string.guide_link_help);
+            return uiString(R.string.guide_link_help);
         }
         if (GuideEntry.TYPE_FILE.equals(type)) {
-            return getString(R.string.guide_file_help);
+            return uiString(R.string.guide_file_help);
         }
-        return getString(R.string.guide_note_help);
+        return uiString(R.string.guide_note_help);
     }
 
     private void openGuide(GuideEntry guide) {
@@ -11292,7 +12265,7 @@ public class AssistantActivity extends Activity {
             content.setPadding(dp(8), dp(8), dp(8), dp(8));
             panel.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
             addDocumentPreview(content,
-                    nonEmpty(guide.title, getString(R.string.guide_default_file)),
+                    nonEmpty(guide.title, uiString(R.string.guide_default_file)),
                     guide.content, guide.title, false);
         } else {
             LinearLayout content = new LinearLayout(this);
@@ -11322,10 +12295,10 @@ public class AssistantActivity extends Activity {
             toolbar.setBackgroundColor(Color.TRANSPARENT);
         }
         addGuideIconTool(toolbar, R.drawable.ic_arrow_back,
-                fullscreen ? getString(R.string.common_exit_fullscreen)
-                        : getString(R.string.guide_close_reader),
+                fullscreen ? uiString(R.string.common_exit_fullscreen)
+                        : uiString(R.string.guide_close_reader),
                 fullscreen ? this::closeGuideFullscreen : this::closeGuideReader);
-        TextView title = text(nonEmpty(guide.title, getString(R.string.common_guide_fallback)),
+        TextView title = text(nonEmpty(guide.title, uiString(R.string.common_guide_fallback)),
                 13, TEXT, true);
         title.setSingleLine(true);
         title.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
@@ -11333,29 +12306,29 @@ public class AssistantActivity extends Activity {
 
         if (isInlineTextGuide(guide)) {
             String currentLayout = GuideEntry.READER_MODE_ORIGINAL.equals(guide.readerMode)
-                    ? getString(R.string.guide_layout_original)
-                    : getString(R.string.guide_layout_reading);
+                    ? uiString(R.string.guide_layout_original)
+                    : uiString(R.string.guide_layout_reading);
             addGuideIconTool(toolbar, R.drawable.ic_reader_layout,
-                    getString(R.string.guide_layout_action, currentLayout),
+                    uiString(R.string.guide_layout_action, currentLayout),
                     () -> showGuideReaderOptions(guide));
             addGuideIconTool(toolbar, R.drawable.ic_bookmark,
-                    getString(R.string.guide_bookmark_action),
+                    uiString(R.string.guide_bookmark_action),
                     () -> showGuideBookmarks(guide));
             addGuideIconTool(toolbar, R.drawable.ic_chapters,
-                    getString(R.string.guide_chapters_action),
+                    uiString(R.string.guide_chapters_action),
                     () -> showGuideChapters(guide));
             addGuideIconTool(toolbar, R.drawable.ic_search,
-                    getString(R.string.guide_search_action),
+                    uiString(R.string.guide_search_action),
                     () -> showGuideSearch(guide));
 
             if (!fullscreen) {
                 addGuideIconTool(toolbar, R.drawable.ic_fullscreen,
-                        getString(R.string.guide_enter_fullscreen), this::openGuideFullscreen);
+                        uiString(R.string.guide_enter_fullscreen), this::openGuideFullscreen);
             }
         }
         if (!GuideEntry.TYPE_NOTE.equals(guide.type)) {
             addGuideIconTool(toolbar, R.drawable.ic_open_external,
-                    getString(R.string.common_open_external), () -> openGuideExternally(guide));
+                    uiString(R.string.common_open_external), () -> openGuideExternally(guide));
         }
         return toolbar;
     }
@@ -11371,7 +12344,7 @@ public class AssistantActivity extends Activity {
     private GuideTextReaderView createGuideTextReaderView(GuideEntry guide) {
         boolean original = GuideEntry.READER_MODE_ORIGINAL.equals(guide.readerMode);
         GuideTextReaderView reader = new GuideTextReaderView(this, original);
-        reader.showMessage(getString(R.string.guide_loading_text), MUTED);
+        reader.showMessage(uiString(R.string.guide_loading_text), MUTED);
         return reader;
     }
 
@@ -11391,9 +12364,12 @@ public class AssistantActivity extends Activity {
                 return;
             }
             if (result.document == null) {
+                if (pendingGuideAskSource != null && pendingGuideAskSource.guide == guide) {
+                    pendingGuideAskSource = null;
+                }
                 int message = result.failure == GuideTextLoader.Failure.TOO_LARGE
                         ? R.string.guide_text_too_large : R.string.guide_text_read_failed;
-                reader.showMessage(getString(message),
+                reader.showMessage(uiString(message),
                         HeimdallUi.semanticColor(this, HeimdallUi.SEMANTIC_ERROR));
                 return;
             }
@@ -11413,10 +12389,22 @@ public class AssistantActivity extends Activity {
                 restore ? guide.readerHorizontalColumn : 0,
                 restore ? guide.readerViewportWidth : 0);
         reader.setDocument(document, position);
+        GuideAskSearch.Source askSource = pendingGuideAskSource;
+        if (askSource != null) {
+            pendingGuideAskSource = null;
+            if (askSource.guide == guide && askSource.fingerprint.equals(document.fingerprint)) {
+                reader.scrollToPosition(new GuideTextReaderView.Position(
+                        askSource.anchor, 0, 0, reader.getWidth()));
+            } else if (askSource.guide == guide) {
+                showErrorAction(uiString(R.string.guide_ask_source_changed));
+            }
+        }
     }
 
     private void closeGuideReader() {
+        if (viewingGuideInline != null) lastGuideRead = viewingGuideInline;
         flushGuideReadingPosition();
+        pendingGuideAskSource = null;
         guideReaderFullscreen = false;
         viewingGuideInline = null;
         invalidateGuideTextCache();
@@ -11434,23 +12422,23 @@ public class AssistantActivity extends Activity {
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setPadding(dp(14), dp(12), dp(14), dp(12));
         shell.setBackground(guideReaderOverlayPanel());
-        TextView title = text(getString(R.string.guide_layout_title), 15, TEXT, true);
+        TextView title = text(uiString(R.string.guide_layout_title), 15, TEXT, true);
         shell.addView(title, new LinearLayout.LayoutParams(-1, dp(38)));
 
         PanelOverlay[] holder = new PanelOverlay[1];
         LinearLayout modeRow = new LinearLayout(this);
         modeRow.setOrientation(LinearLayout.HORIZONTAL);
-        modeRow.addView(guideReaderOptionButton(getString(R.string.guide_layout_reading),
+        modeRow.addView(guideReaderOptionButton(uiString(R.string.guide_layout_reading),
                 GuideEntry.READER_MODE_READING.equals(guide.readerMode),
                 () -> applyGuideReaderOptions(holder[0], guide,
                         GuideEntry.READER_MODE_READING)));
-        modeRow.addView(guideReaderOptionButton(getString(R.string.guide_layout_original),
+        modeRow.addView(guideReaderOptionButton(uiString(R.string.guide_layout_original),
                 GuideEntry.READER_MODE_ORIGINAL.equals(guide.readerMode),
                 () -> applyGuideReaderOptions(holder[0], guide,
                         GuideEntry.READER_MODE_ORIGINAL)));
         shell.addView(modeRow, new LinearLayout.LayoutParams(-1, dp(52)));
 
-        TextView note = text(getString(R.string.guide_layout_help), 11, MUTED, false);
+        TextView note = text(uiString(R.string.guide_layout_help), 11, MUTED, false);
         note.setGravity(Gravity.TOP | Gravity.START);
         note.setPadding(dp(4), dp(6), dp(4), 0);
         shell.addView(note, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -11494,10 +12482,10 @@ public class AssistantActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text(getString(R.string.guide_bookmarks), 15, TEXT, true);
+        TextView title = text(uiString(R.string.guide_bookmarks), 15, TEXT, true);
         header.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
         ImageButton add = compactMapIconButton(R.drawable.ic_add,
-                getString(R.string.guide_bookmark_add),
+                uiString(R.string.guide_bookmark_add),
                 () -> addGuideBookmark(holder[0], guide));
         header.addView(add, new LinearLayout.LayoutParams(dp(42), dp(40)));
         shell.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
@@ -11513,7 +12501,7 @@ public class AssistantActivity extends Activity {
         shell.addView(scroller, new LinearLayout.LayoutParams(-1, 0, 1));
 
         if (guide.bookmarks.isEmpty()) {
-            TextView empty = text(getString(R.string.guide_bookmark_empty), 13, MUTED, false);
+            TextView empty = text(uiString(R.string.guide_bookmark_empty), 13, MUTED, false);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(dp(18), dp(18), dp(18), dp(18));
             list.addView(empty, new LinearLayout.LayoutParams(-1, dp(110)));
@@ -11534,7 +12522,7 @@ public class AssistantActivity extends Activity {
             }
         }
 
-        Button close = editorButton(getString(R.string.common_close), () -> {
+        Button close = editorButton(uiString(R.string.common_close), () -> {
             if (holder[0] != null) {
                 dismissPanelAnimated(holder[0]);
             }
@@ -11553,7 +12541,7 @@ public class AssistantActivity extends Activity {
         if (guide == null || viewingGuideInline != guide
                 || activeGuideReaderEntry != guide
                 || cachedGuideTextEntry != guide || cachedGuideTextDocument == null) {
-            showErrorAction(getString(R.string.guide_chapters_wait));
+            showErrorAction(uiString(R.string.guide_chapters_wait));
             return;
         }
         GuideTextDocument document = cachedGuideTextDocument;
@@ -11570,7 +12558,7 @@ public class AssistantActivity extends Activity {
                         if (!chapter.belongsTo(activeGuideReaderFingerprint)
                                 || cachedGuideTextDocument != document
                                 || viewingGuideInline != guide) {
-                            showErrorAction(getString(R.string.guide_chapters_stale));
+                            showErrorAction(uiString(R.string.guide_chapters_stale));
                             return;
                         }
                         dismissPanelAnimated(holder[0], () -> {
@@ -11578,7 +12566,7 @@ public class AssistantActivity extends Activity {
                             if (reader == null || activeGuideReaderEntry != guide
                                     || cachedGuideTextDocument != document
                                     || !chapter.belongsTo(activeGuideReaderFingerprint)) {
-                                showErrorAction(getString(R.string.guide_chapters_stale));
+                                showErrorAction(uiString(R.string.guide_chapters_stale));
                                 return;
                             }
                             reader.scrollToPosition(new GuideTextReaderView.Position(
@@ -11600,7 +12588,7 @@ public class AssistantActivity extends Activity {
         if (guide == null || viewingGuideInline != guide
                 || activeGuideReaderEntry != guide
                 || cachedGuideTextEntry != guide || cachedGuideTextDocument == null) {
-            showErrorAction(getString(R.string.guide_search_wait));
+            showErrorAction(uiString(R.string.guide_search_wait));
             return;
         }
         GuideTextDocument document = cachedGuideTextDocument;
@@ -11651,13 +12639,13 @@ public class AssistantActivity extends Activity {
         row.setPadding(0, dp(2), 0, dp(2));
 
         boolean current = bookmark.belongsTo(activeGuideReaderFingerprint);
-        String fallback = getString(R.string.guide_bookmark_default,
+        String fallback = uiString(R.string.guide_bookmark_default,
                 Math.max(1, guide.bookmarks.indexOf(bookmark) + 1));
         String label = nonEmpty(bookmark.label, fallback);
         Button open = new Button(this);
         open.setAllCaps(false);
         open.setSingleLine(true);
-        open.setText(current ? label : getString(R.string.guide_bookmark_stale, label));
+        open.setText(current ? label : uiString(R.string.guide_bookmark_stale, label));
         open.setTextSize(13);
         open.setTextColor(current ? HeimdallUi.textColor(this) : HeimdallUi.mutedTextColor(this));
         open.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
@@ -11667,10 +12655,10 @@ public class AssistantActivity extends Activity {
         open.setMinHeight(0);
         open.setMinWidth(0);
         open.setPadding(dp(10), 0, dp(8), 0);
-        open.setContentDescription(getString(R.string.guide_bookmark_open, label));
+        open.setContentDescription(uiString(R.string.guide_bookmark_open, label));
         open.setOnClickListener(view -> {
             if (!bookmark.belongsTo(activeGuideReaderFingerprint)) {
-                showErrorAction(getString(R.string.guide_bookmark_stale_message));
+                showErrorAction(uiString(R.string.guide_bookmark_stale_message));
                 return;
             }
             jumpToGuideBookmark(holder[0], guide, bookmark, label);
@@ -11678,7 +12666,7 @@ public class AssistantActivity extends Activity {
         row.addView(open, new LinearLayout.LayoutParams(0, dp(52), 1));
 
         ImageButton delete = iconButton(R.drawable.ic_trash,
-                getString(R.string.guide_bookmark_delete), true,
+                uiString(R.string.guide_bookmark_delete), true,
                 () -> deleteGuideBookmark(holder[0], guide, bookmark));
         LinearLayout.LayoutParams deleteParams = new LinearLayout.LayoutParams(dp(58), dp(48));
         deleteParams.setMargins(dp(4), dp(2), 0, dp(2));
@@ -11690,31 +12678,31 @@ public class AssistantActivity extends Activity {
         if (activeGuideReaderView == null || activeGuideReaderEntry != guide
                 || activeGuideReaderFingerprint.length() == 0
                 || cachedGuideTextEntry != guide || cachedGuideTextDocument == null) {
-            showErrorAction(getString(R.string.guide_bookmark_loading));
+            showErrorAction(uiString(R.string.guide_bookmark_loading));
             return;
         }
         if (guide.bookmarks.size() >= GuideEntry.MAX_BOOKMARKS) {
-            showErrorAction(getString(R.string.guide_bookmark_limit));
+            showErrorAction(uiString(R.string.guide_bookmark_limit));
             return;
         }
         GuideTextReaderView.Position position = activeGuideReaderView.capturePosition();
         if (guide.hasBookmarkAt(activeGuideReaderFingerprint, position.anchor)) {
-            showAction(getString(R.string.guide_bookmark_duplicate));
+            showAction(uiString(R.string.guide_bookmark_duplicate));
             return;
         }
         String heading = cachedGuideTextDocument.nearbyMarkdownHeading(position.anchor);
-        String label = nonEmpty(heading, getString(R.string.guide_bookmark_default,
+        String label = nonEmpty(heading, uiString(R.string.guide_bookmark_default,
                 guide.bookmarks.size() + 1));
         GuideEntry.Bookmark bookmark = guide.addBookmark(label, position.anchor,
                 position.anchorTop, position.horizontalColumn, position.viewportWidth,
                 activeGuideReaderFingerprint);
         if (bookmark == null) {
-            showErrorAction(getString(R.string.guide_bookmark_limit));
+            showErrorAction(uiString(R.string.guide_bookmark_limit));
             return;
         }
         ProfileStore.saveProfiles(this, profiles);
         Runnable refresh = () -> {
-            showAction(getString(R.string.guide_bookmark_added));
+            showAction(uiString(R.string.guide_bookmark_added));
             showGuideBookmarks(guide);
         };
         if (overlay != null) {
@@ -11729,7 +12717,7 @@ public class AssistantActivity extends Activity {
         GuideTextReaderView reader = activeGuideReaderView;
         if (reader == null || activeGuideReaderEntry != guide
                 || !bookmark.belongsTo(activeGuideReaderFingerprint)) {
-            showErrorAction(getString(R.string.guide_bookmark_stale_message));
+            showErrorAction(uiString(R.string.guide_bookmark_stale_message));
             return;
         }
         GuideTextReaderView.Position position = new GuideTextReaderView.Position(
@@ -11742,7 +12730,7 @@ public class AssistantActivity extends Activity {
                     bookmark.fingerprint)) {
                 ProfileStore.saveProfiles(this, profiles);
             }
-            showAction(getString(R.string.guide_bookmark_open, label));
+            showAction(uiString(R.string.guide_bookmark_open, label));
         };
         if (overlay != null) {
             dismissPanelAnimated(overlay, jump);
@@ -11758,7 +12746,7 @@ public class AssistantActivity extends Activity {
         }
         ProfileStore.saveProfiles(this, profiles);
         Runnable refresh = () -> {
-            showAction(getString(R.string.guide_bookmark_deleted));
+            showAction(uiString(R.string.guide_bookmark_deleted));
             showGuideBookmarks(guide);
         };
         if (overlay != null) {
@@ -11811,7 +12799,7 @@ public class AssistantActivity extends Activity {
         fullscreenGuideControls = toolbar;
 
         ImageButton reveal = compactMapIconButton(R.drawable.ic_toolbar_reveal,
-                getString(R.string.guide_show_toolbar), this::showFullscreenGuideControls);
+                uiString(R.string.guide_show_toolbar), this::showFullscreenGuideControls);
         reveal.setBackground(HeimdallUi.fullscreenRevealControl(this, 8));
         FrameLayout.LayoutParams revealParams = new FrameLayout.LayoutParams(dp(46), dp(24));
         revealParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
@@ -11870,11 +12858,11 @@ public class AssistantActivity extends Activity {
     private void addDocumentPreview(LinearLayout parent, String title, String uriString,
             String fileName, boolean mapPreview) {
         LinearLayout card = mapPreview
-                ? inlineEditorCard(parent, getString(R.string.guide_preview_title, title))
+                ? inlineEditorCard(parent, uiString(R.string.guide_preview_title, title))
                 : parent;
         String raw = uriString == null ? "" : uriString.trim();
         if (raw.length() == 0) {
-            addTextPreview(card, getString(R.string.guide_no_file), 64);
+            addTextPreview(card, uiString(R.string.guide_no_file), 64);
             return;
         }
         Uri uri = Uri.parse(raw.contains("://") ? raw : "file://" + raw);
@@ -11882,9 +12870,9 @@ public class AssistantActivity extends Activity {
             Bitmap page = renderPdfFirstPage(uri, Math.max(dp(480), getResources().getDisplayMetrics().widthPixels - dp(48)));
             if (page != null) {
                 addBitmapPreview(card, page, 260);
-                addPreviewCaption(card, getString(R.string.guide_pdf_first_page));
+                addPreviewCaption(card, uiString(R.string.guide_pdf_first_page));
             } else {
-                addTextPreview(card, getString(R.string.guide_pdf_preview_failed), 72);
+                addTextPreview(card, uiString(R.string.guide_pdf_preview_failed), 72);
             }
             return;
         }
@@ -11893,17 +12881,17 @@ public class AssistantActivity extends Activity {
             if (bitmap != null) {
                 addBitmapPreview(card, bitmap, 260);
             } else {
-                addTextPreview(card, getString(R.string.guide_image_preview_failed), 72);
+                addTextPreview(card, uiString(R.string.guide_image_preview_failed), 72);
             }
             return;
         }
         if (isTextDocument(raw, fileName)) {
             String text = readTextDocument(uri, 60000);
             addReaderText(card, text.length() == 0
-                    ? getString(R.string.guide_text_read_failed) : text);
+                    ? uiString(R.string.guide_text_read_failed) : text);
             return;
         }
-        addTextPreview(card, getString(R.string.guide_embedded_unsupported, raw), 96);
+        addTextPreview(card, uiString(R.string.guide_embedded_unsupported, raw), 96);
     }
 
     private void addBitmapPreview(LinearLayout parent, Bitmap bitmap, int heightDp) {
@@ -11918,7 +12906,7 @@ public class AssistantActivity extends Activity {
     }
 
     private void addTextPreview(LinearLayout parent, String value, int heightDp) {
-        TextView body = text(nonEmpty(value, getString(R.string.common_no_content)),
+        TextView body = text(nonEmpty(value, uiString(R.string.common_no_content)),
                 12, TEXT, false);
         body.setGravity(Gravity.TOP | Gravity.START);
         body.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -11928,7 +12916,7 @@ public class AssistantActivity extends Activity {
     }
 
     private void addPreviewCaption(LinearLayout parent, String value) {
-        TextView caption = text(nonEmpty(value, getString(R.string.common_no_content)),
+        TextView caption = text(nonEmpty(value, uiString(R.string.common_no_content)),
                 12, MUTED, false);
         caption.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         caption.setPadding(dp(10), dp(2), dp(10), dp(2));
@@ -11936,7 +12924,7 @@ public class AssistantActivity extends Activity {
     }
 
     private TextView addReaderText(LinearLayout parent, String value) {
-        TextView body = text(nonEmpty(value, getString(R.string.common_no_content)),
+        TextView body = text(nonEmpty(value, uiString(R.string.common_no_content)),
                 13, TEXT, false);
         body.setGravity(Gravity.TOP | Gravity.START);
         body.setPadding(dp(10), dp(10), dp(10), dp(14));
@@ -12053,7 +13041,7 @@ public class AssistantActivity extends Activity {
             }
             String text = GuideTextDecoder.decode(bytes, truncated);
             if (truncated) {
-                text += getString(R.string.guide_preview_truncated);
+                text += uiString(R.string.guide_preview_truncated);
             }
             return text;
         } catch (Exception ignored) {
@@ -12099,7 +13087,7 @@ public class AssistantActivity extends Activity {
 
     private void openGuideExternally(GuideEntry guide) {
         if (GuideEntry.TYPE_NOTE.equals(guide.type)) {
-            showAction(getString(R.string.guide_read_in_heimdall));
+            showAction(uiString(R.string.guide_read_in_heimdall));
             return;
         }
         Intent intent = new Intent(Intent.ACTION_VIEW);
@@ -12116,7 +13104,7 @@ public class AssistantActivity extends Activity {
         } else {
             intent.setData(uri);
         }
-        startExternalActivity(intent, getString(R.string.guide_open_chooser),
+        startExternalActivity(intent, uiString(R.string.guide_open_chooser),
                 R.string.guide_open_failed, pdf,
                 GuideEntry.TYPE_LINK.equals(guide.type)
                         ? () -> showGuideLinkFallback(guide) : null);
@@ -12142,15 +13130,15 @@ public class AssistantActivity extends Activity {
             if (onFailure != null) {
                 onFailure.run();
             } else {
-                showErrorAction(getString(errorMessageRes));
+                showErrorAction(uiString(errorMessageRes));
             }
         }
     }
 
     private void showGuideLinkFallback(GuideEntry guide) {
-        showSettingsDecisionPanel(getString(R.string.guide_link_open_failed_title),
-                getString(R.string.guide_link_open_failed_help), null, null,
-                getString(R.string.guide_copy_link), () -> copyGuideContent(guide));
+        showSettingsDecisionPanel(uiString(R.string.guide_link_open_failed_title),
+                uiString(R.string.guide_link_open_failed_help), null, null,
+                uiString(R.string.guide_copy_link), () -> copyGuideContent(guide));
     }
 
     private Uri guideUri(GuideEntry guide) {
@@ -12177,7 +13165,7 @@ public class AssistantActivity extends Activity {
 
     private String profilePackageDraftLabel() {
         return settingsProfilePackageDraft == null || settingsProfilePackageDraft.isEmpty()
-                ? getString(R.string.profile_app_not_bound)
+                ? uiString(R.string.profile_app_not_bound)
                 : appLabelForPackage(settingsProfilePackageDraft);
     }
 
@@ -12202,7 +13190,7 @@ public class AssistantActivity extends Activity {
             if (seen.add(packageName)) packages.add(packageName);
         }
         if (packages.isEmpty()) {
-                showErrorAction(getString(R.string.profile_recent_apps_empty));
+                showErrorAction(uiString(R.string.profile_recent_apps_empty));
             return;
         }
         LinearLayout shell = new LinearLayout(this);
@@ -12212,10 +13200,10 @@ public class AssistantActivity extends Activity {
                 : HeimdallUi.glassSurface(this, ThemeGlassColors.OVERLAY, 14, 2));
         shell.setPadding(dp(14), dp(12), dp(14), dp(10));
 
-        TextView title = text(getString(R.string.profile_recent_app_picker_title),
+        TextView title = text(uiString(R.string.profile_recent_app_picker_title),
                 HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true);
         shell.addView(title, new LinearLayout.LayoutParams(-1, dp(34)));
-        TextView subtitle = text(getString(R.string.profile_recent_app_picker_subtitle),
+        TextView subtitle = text(uiString(R.string.profile_recent_app_picker_subtitle),
                 11, MUTED, false);
         shell.addView(subtitle, new LinearLayout.LayoutParams(-1, dp(28)));
 
@@ -12228,11 +13216,11 @@ public class AssistantActivity extends Activity {
         final PanelOverlay[] overlayHolder = new PanelOverlay[1];
         for (String packageName : packages) {
             String appName = appLabelForPackage(packageName);
-            String appSource = getString(recentPackages.contains(packageName)
+            String appSource = uiString(recentPackages.contains(packageName)
                     ? R.string.profile_recently_detected : R.string.profile_installed_app);
             list.addView(settingsMenuButton(appName, appSource, () -> {
                 setProfilePackageDraft(packageName);
-                showAction(getString(R.string.profile_app_selected, appName));
+                showAction(uiString(R.string.profile_app_selected, appName));
                 if (overlayHolder[0] != null) {
                     dismissPanelAnimated(overlayHolder[0]);
                 }
@@ -12245,7 +13233,7 @@ public class AssistantActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         shell.addView(actions, new LinearLayout.LayoutParams(-1, dp(54)));
-        actions.addView(editorButton(getString(R.string.common_cancel), () -> {
+        actions.addView(editorButton(uiString(R.string.common_cancel), () -> {
             if (overlayHolder[0] != null) {
                 dismissPanelAnimated(overlayHolder[0]);
             }
@@ -12268,10 +13256,10 @@ public class AssistantActivity extends Activity {
     }
 
     private void showProfileExportDialog() {
-        showSettingsDecisionPanel(getString(R.string.profile_export),
-                getString(R.string.profile_export_summary),
-                getString(R.string.profile_export_current), () -> exportProfiles(false),
-                getString(R.string.profile_export_all), () -> exportProfiles(true));
+        showSettingsDecisionPanel(uiString(R.string.profile_export),
+                uiString(R.string.profile_export_summary),
+                uiString(R.string.profile_export_current), () -> exportProfiles(false),
+                uiString(R.string.profile_export_all), () -> exportProfiles(true));
     }
 
     private void showProfileImportDialog(AlertDialog[] parentDialogHolder) {
@@ -12291,7 +13279,7 @@ public class AssistantActivity extends Activity {
         try {
             startActivityForResult(intent, REQUEST_IMPORT_PROFILES);
         } catch (Exception ex) {
-            showErrorAction(getString(R.string.error_profile_import_picker));
+            showErrorAction(uiString(R.string.error_profile_import_picker));
         }
     }
 
@@ -12312,7 +13300,7 @@ public class AssistantActivity extends Activity {
                     ProfileStore.profilesToJson(exportList));
         } catch (JSONException ex) {
             pendingProfileExportProfiles = null;
-            showErrorAction(getString(R.string.error_profile_export_empty));
+            showErrorAction(uiString(R.string.error_profile_export_empty));
             return;
         }
         String filename = allProfiles
@@ -12328,19 +13316,19 @@ public class AssistantActivity extends Activity {
             startActivityForResult(intent, REQUEST_EXPORT_PROFILES);
         } catch (Exception ex) {
             pendingProfileExportProfiles = null;
-            showErrorAction(getString(R.string.error_profile_export_picker));
+            showErrorAction(uiString(R.string.error_profile_export_picker));
         }
     }
 
     private void writeProfileExport(Uri uri) {
         if (pendingProfileExportProfiles == null || pendingProfileExportProfiles.isEmpty()) {
-            showErrorAction(getString(R.string.error_profile_export_empty));
+            showErrorAction(uiString(R.string.error_profile_export_empty));
             return;
         }
         List<GameProfile> exportProfiles = pendingProfileExportProfiles;
         pendingProfileExportProfiles = null;
         cancelPendingProfileBundleRequest();
-        showAction(getString(R.string.profile_export_preparing));
+        showAction(uiString(R.string.profile_export_preparing));
         final ProfileBundleStore.Request[] holder = new ProfileBundleStore.Request[1];
         holder[0] = ProfileBundleStore.exportAsync(this, exportProfiles,
                 new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()), uri,
@@ -12351,7 +13339,7 @@ public class AssistantActivity extends Activity {
                             return;
                         }
                         pendingProfileBundleRequest = null;
-                        showAction(getString(R.string.profile_export_complete,
+                        showAction(uiString(R.string.profile_export_complete,
                                 assetCount, android.text.format.Formatter.formatShortFileSize(
                                         AssistantActivity.this, assetBytes)));
                     }
@@ -12374,7 +13362,7 @@ public class AssistantActivity extends Activity {
         } catch (Exception ignored) {
         }
         cancelPendingProfileBundleWork();
-        showAction(getString(R.string.profile_import_validating));
+        showAction(uiString(R.string.profile_import_validating));
         final ProfileBundleStore.Request[] holder = new ProfileBundleStore.Request[1];
         holder[0] = ProfileBundleStore.prepareImportAsync(this, uri,
                 new ProfileBundleStore.ImportCallback() {
@@ -12448,7 +13436,7 @@ public class AssistantActivity extends Activity {
         communityProfileFlowActive = true;
         if (communityProfileGalleryView != null) {
             communityProfileGalleryView.startDownload(
-                    getString(R.string.community_profile_downloading));
+                    uiString(R.string.community_profile_downloading));
         }
         final CommunityProfileRepository.Request[] holder =
                 new CommunityProfileRepository.Request[1];
@@ -12485,9 +13473,9 @@ public class AssistantActivity extends Activity {
                         communityProfileFlowActive = false;
                         if (communityProfileGalleryView != null) {
                             communityProfileGalleryView.setOperationState(false,
-                                    getString(R.string.error_community_profile_download));
+                                    uiString(R.string.error_community_profile_download));
                         } else {
-                            showErrorAction(getString(R.string.error_community_profile_download));
+                            showErrorAction(uiString(R.string.error_community_profile_download));
                         }
                     }
                 });
@@ -12497,7 +13485,7 @@ public class AssistantActivity extends Activity {
     private void prepareCommunityProfileImport(CommunityProfileCatalog.Entry entry, File file) {
         if (communityProfileGalleryView != null) {
             communityProfileGalleryView.setOperationState(true,
-                    getString(R.string.community_profile_validating));
+                    uiString(R.string.community_profile_validating));
         }
         final ProfileBundleStore.Request[] holder = new ProfileBundleStore.Request[1];
         holder[0] = ProfileBundleStore.prepareImportAsync(this, Uri.fromFile(file),
@@ -12515,9 +13503,9 @@ public class AssistantActivity extends Activity {
                             communityProfileFlowActive = false;
                             if (communityProfileGalleryView != null) {
                                 communityProfileGalleryView.setOperationState(false,
-                                        getString(R.string.error_community_profile_bundle));
+                                        uiString(R.string.error_community_profile_bundle));
                             } else {
-                                showErrorAction(getString(R.string.error_community_profile_bundle));
+                                showErrorAction(uiString(R.string.error_community_profile_bundle));
                             }
                             return;
                         }
@@ -12546,16 +13534,16 @@ public class AssistantActivity extends Activity {
 
     private void showCommunityProfileImportConfirm(CommunityProfileCatalog.Entry entry,
             ProfileBundleStore.PreparedImport preparedImport) {
-        String assetSummary = getResources().getQuantityString(
+        String assetSummary = uiQuantity(
                 R.plurals.community_profile_asset_summary, preparedImport.assetCount,
                 preparedImport.assetCount,
                 android.text.format.Formatter.formatShortFileSize(this,
                         preparedImport.assetBytes));
-        String message = getString(R.string.community_profile_import_confirm_message,
+        String message = uiString(R.string.community_profile_import_confirm_message,
                 entry.name, entry.author, assetSummary);
-        showSettingsDecisionPanel(getString(R.string.community_profile_import_confirm_title),
+        showSettingsDecisionPanel(uiString(R.string.community_profile_import_confirm_title),
                 message, null, null,
-                getString(R.string.community_profile_import_as_new), () -> {
+                uiString(R.string.community_profile_import_as_new), () -> {
                     communityProfileFlowActive = false;
                     PanelOverlay galleryOverlay = communityProfileGalleryOverlay;
                     if (galleryOverlay != null) {
@@ -12593,36 +13581,36 @@ public class AssistantActivity extends Activity {
     private void showProfileImportConfirm(ProfileBundleStore.PreparedImport preparedImport) {
         List<GameProfile> imported = preparedImport.profiles;
         String firstName = imported.isEmpty() ? "" : imported.get(0).name;
-        String importedCount = getResources().getQuantityString(R.plurals.profile_count,
+        String importedCount = uiQuantity(R.plurals.profile_count,
                 imported.size(), imported.size());
-        String currentCount = getResources().getQuantityString(R.plurals.profile_count,
+        String currentCount = uiQuantity(R.plurals.profile_count,
                 profiles.size(), profiles.size());
-        String message = getString(R.string.profile_import_read_summary, importedCount)
+        String message = uiString(R.string.profile_import_read_summary, importedCount)
                 + (firstName == null || firstName.length() == 0 ? ""
-                : "\n" + getString(R.string.profile_import_first_name, firstName))
+                : "\n" + uiString(R.string.profile_import_first_name, firstName))
                 + "\n" + (preparedImport.legacyJson
-                ? getString(R.string.profile_import_legacy_summary)
-                : getString(R.string.profile_import_asset_summary,
+                ? uiString(R.string.profile_import_legacy_summary)
+                : uiString(R.string.profile_import_asset_summary,
                         preparedImport.assetCount,
                         android.text.format.Formatter.formatShortFileSize(
                                 this, preparedImport.assetBytes)))
-                + "\n\n" + getString(R.string.profile_import_choice_summary, currentCount);
-        showSettingsDecisionPanel(getString(R.string.profile_import), message,
-                getString(R.string.profile_import_replace_all),
+                + "\n\n" + uiString(R.string.profile_import_choice_summary, currentCount);
+        showSettingsDecisionPanel(uiString(R.string.profile_import), message,
+                uiString(R.string.profile_import_replace_all),
                 () -> installPreparedProfiles(preparedImport, true),
-                getString(R.string.profile_import_append),
+                uiString(R.string.profile_import_append),
                 () -> installPreparedProfiles(preparedImport, false));
     }
 
     private void installPreparedProfiles(ProfileBundleStore.PreparedImport preparedImport,
             boolean replaceAll) {
         if (pendingProfileImport != preparedImport || preparedImport == null) {
-            showErrorAction(getString(R.string.error_profile_import_read));
+            showErrorAction(uiString(R.string.error_profile_import_read));
             return;
         }
         pendingProfileImport = null;
         cancelPendingProfileBundleRequest();
-        showAction(getString(R.string.profile_import_installing));
+        showAction(uiString(R.string.profile_import_installing));
         final ProfileBundleStore.Request[] holder = new ProfileBundleStore.Request[1];
         holder[0] = ProfileBundleStore.installAsync(this, preparedImport,
                 new ProfileBundleStore.InstallCallback() {
@@ -12653,32 +13641,32 @@ public class AssistantActivity extends Activity {
 
     private String profileBundleFailureMessage(ProfileBundleStore.Failure failure) {
         if (failure == null) {
-            return getString(R.string.error_profile_import_read);
+            return uiString(R.string.error_profile_import_read);
         }
-        String detail = nonEmpty(failure.detail, getString(R.string.profile_asset_unknown));
+        String detail = nonEmpty(failure.detail, uiString(R.string.profile_asset_unknown));
         if (failure.code == ProfileBundleStore.ErrorCode.MISSING_ASSET) {
-            return getString(R.string.error_profile_bundle_missing_asset, detail);
+            return uiString(R.string.error_profile_bundle_missing_asset, detail);
         }
         if (failure.code == ProfileBundleStore.ErrorCode.UNSUPPORTED_ASSET) {
-            return getString(R.string.error_profile_bundle_unsupported_asset, detail);
+            return uiString(R.string.error_profile_bundle_unsupported_asset, detail);
         }
         if (failure.code == ProfileBundleStore.ErrorCode.TOO_LARGE) {
-            return getString(R.string.error_profile_bundle_too_large, detail);
+            return uiString(R.string.error_profile_bundle_too_large, detail);
         }
         if (failure.code == ProfileBundleStore.ErrorCode.UNSUPPORTED_VERSION) {
-            return getString(R.string.error_profile_bundle_version, detail);
+            return uiString(R.string.error_profile_bundle_version, detail);
         }
         if (failure.code == ProfileBundleStore.ErrorCode.UNSAFE_PATH) {
-            return getString(R.string.error_profile_bundle_unsafe_path, detail);
+            return uiString(R.string.error_profile_bundle_unsafe_path, detail);
         }
         if (failure.code == ProfileBundleStore.ErrorCode.CORRUPT
                 || failure.code == ProfileBundleStore.ErrorCode.INVALID_FORMAT) {
-            return getString(R.string.error_profile_bundle_corrupt, detail);
+            return uiString(R.string.error_profile_bundle_corrupt, detail);
         }
         if (failure.code == ProfileBundleStore.ErrorCode.EMPTY) {
-            return getString(R.string.error_profile_import_format);
+            return uiString(R.string.error_profile_import_format);
         }
-        return getString(R.string.error_profile_bundle_storage, detail);
+        return uiString(R.string.error_profile_bundle_storage, detail);
     }
 
     private void cancelPendingProfileBundleRequest() {
@@ -12703,8 +13691,8 @@ public class AssistantActivity extends Activity {
             profiles.add(profile);
         }
         selectedProfileIndex = Math.max(0, profiles.size() - imported.size());
-        finishProfileImport(getString(R.string.profile_import_appended,
-                getResources().getQuantityString(R.plurals.profile_count,
+        finishProfileImport(uiString(R.string.profile_import_appended,
+                uiQuantity(R.plurals.profile_count,
                         imported.size(), imported.size())));
     }
 
@@ -12715,8 +13703,8 @@ public class AssistantActivity extends Activity {
         profiles.clear();
         profiles.addAll(imported);
         selectedProfileIndex = 0;
-        finishProfileImport(getString(R.string.profile_import_replaced,
-                getResources().getQuantityString(R.plurals.profile_count,
+        finishProfileImport(uiString(R.string.profile_import_replaced,
+                uiQuantity(R.plurals.profile_count,
                         imported.size(), imported.size())));
     }
 
@@ -12724,7 +13712,7 @@ public class AssistantActivity extends Activity {
         if (ProfileSnapshotStore.createSnapshot(this, profiles, selectedProfileIndex, reason)) {
             return true;
         }
-        showErrorAction(getString(R.string.error_profile_snapshot_save));
+        showErrorAction(uiString(R.string.error_profile_snapshot_save));
         return false;
     }
 
@@ -12732,11 +13720,12 @@ public class AssistantActivity extends Activity {
         selectedProfile = profiles.get(selectedProfileIndex);
         draftWidgetLayout = null;
         settingsTouchpadDraft = null;
+        settingsProfileView = PROFILE_OVERVIEW;
         settingsGameContextBindingDraft = null;
         settingsProfilePackageDraft = null;
-        settingsThemeDraft = null;
-        settingsMacroMappingProtectionInput = null;
-        settingsMacroMappingProtectionDraft = null;
+        clearAppearanceDrafts();
+        settingsMacroDraft = null;
+        macroSettingsView = null;
         applySelectedProfileTheme();
         touchpadSettings = selectedProfile.safeTouchpadSettings();
         closeVirtualMouseDispatcherIfUnused();
@@ -12751,11 +13740,11 @@ public class AssistantActivity extends Activity {
     }
 
     private String uniqueProfileName(String rawName) {
-        String base = nonEmpty(rawName, getString(R.string.profile_imported_fallback)).trim();
+        String base = nonEmpty(rawName, uiString(R.string.profile_imported_fallback)).trim();
         String candidate = base;
         int index = 2;
         while (profileNameExists(candidate)) {
-            candidate = getString(R.string.profile_import_name_suffix, base, index);
+            candidate = uiString(R.string.profile_import_name_suffix, base, index);
             index++;
         }
         return candidate;
@@ -12838,7 +13827,6 @@ public class AssistantActivity extends Activity {
         settingsContentContainer = null;
         releaseMapWebView();
         releaseLocalMapBitmap();
-        releaseLocalMapThumbnails();
         setContentView(createLayout());
         attachStartupReadiness();
         attachFirstSetup();
@@ -13043,7 +14031,6 @@ public class AssistantActivity extends Activity {
         if (screen == SCREEN_MAP) {
             releaseMapWebView();
             releaseLocalMapBitmap();
-            releaseLocalMapThumbnails();
         } else if (screen == SCREEN_MAIN) {
             releaseMagnifierViews();
         }
@@ -13063,6 +14050,13 @@ public class AssistantActivity extends Activity {
 
     private void refreshSettingsContent() {
         if (releaseTextInputFocusThen(this::refreshSettingsContent)) {
+            return;
+        }
+        if (activeScreen == SCREEN_SETTINGS && activeSettingsSection == SETTINGS_APPEARANCE
+                && settingsAppearanceView != null) {
+            renderAppearanceSettings();
+            renderSelectedProfile();
+            systemStatusController.update();
             return;
         }
         if (activeScreen != SCREEN_SETTINGS
@@ -13118,15 +14112,6 @@ public class AssistantActivity extends Activity {
             activeLocalMapBitmap.recycle();
         }
         activeLocalMapBitmap = null;
-    }
-
-    private void releaseLocalMapThumbnails() {
-        for (Bitmap thumbnail : activeLocalMapThumbnails) {
-            if (thumbnail != null && !thumbnail.isRecycled()) {
-                thumbnail.recycle();
-            }
-        }
-        activeLocalMapThumbnails.clear();
     }
 
     private void setTextIfChanged(TextView view, String value) {
@@ -13341,27 +14326,14 @@ public class AssistantActivity extends Activity {
         }
     }
 
-    private NumberStepper compactNumberStepper(int min, int max, int selected) {
+    NumberStepper compactNumberStepper(int min, int max, int selected) {
         return new NumberStepper(min, max, selected);
     }
 
-    private LinearLayout labeledNumberStepper(String label, NumberStepper stepper) {
-        LinearLayout container = new LinearLayout(this);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(0, 0, dp(4), 0);
-        TextView title = text(label, 10, MUTED, true);
-        title.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        title.setSingleLine(true);
-        container.addView(title, new LinearLayout.LayoutParams(-1, dp(20)));
-        LinearLayout.LayoutParams stepperParams = new LinearLayout.LayoutParams(-1, dp(38));
-        stepperParams.setMargins(0, dp(2), 0, 0);
-        container.addView(stepper, stepperParams);
-        return container;
-    }
-
-    private final class NumberStepper extends LinearLayout {
-        private final int min;
-        private final int max;
+    final class NumberStepper extends LinearLayout {
+        private int min;
+        private int max;
+        private java.util.function.IntConsumer onValueChanged;
         private int current;
         private final TextView valueLabel;
         private final TextView decrement;
@@ -13407,6 +14379,20 @@ public class AssistantActivity extends Activity {
                 return;
             }
             current = clamped;
+            refresh();
+            if (onValueChanged != null) onValueChanged.accept(current);
+        }
+
+        void setOnValueChanged(java.util.function.IntConsumer listener) {
+            onValueChanged = listener;
+        }
+
+        void bind(int min, int max, int value, String label) {
+            this.min = min;
+            this.max = Math.max(min, max);
+            current = Math.max(min, Math.min(this.max, value));
+            decrement.setContentDescription(label + " \u2212");
+            increment.setContentDescription(label + " +");
             refresh();
         }
 
@@ -13738,35 +14724,12 @@ public class AssistantActivity extends Activity {
         }
     }
 
-    private static final class MacroModuleEditorBinding {
-        final WidgetLayout.Item item;
-        final NumberStepper startInput;
-        final NumberStepper countInput;
-        final NumberStepper columnsInput;
-        final NumberStepper rowsInput;
-        final CheckBox rightInput;
-        final CheckBox iconOnlyInput;
-
-        MacroModuleEditorBinding(WidgetLayout.Item item, NumberStepper startInput,
-                                 NumberStepper countInput, NumberStepper columnsInput,
-                                 NumberStepper rowsInput, CheckBox rightInput,
-                                 CheckBox iconOnlyInput) {
-            this.item = item;
-            this.startInput = startInput;
-            this.countInput = countInput;
-            this.columnsInput = columnsInput;
-            this.rowsInput = rowsInput;
-            this.rightInput = rightInput;
-            this.iconOnlyInput = iconOnlyInput;
-        }
-    }
-
     private static final class PanelOverlay {
-        final FrameLayout scrim;
+        final TextInputViewport scrim;
         final View panel;
         final Runnable onDismiss;
 
-        PanelOverlay(FrameLayout scrim, View panel, Runnable onDismiss) {
+        PanelOverlay(TextInputViewport scrim, View panel, Runnable onDismiss) {
             this.scrim = scrim;
             this.panel = panel;
             this.onDismiss = onDismiss;
@@ -13819,13 +14782,13 @@ public class AssistantActivity extends Activity {
             copy.loopMaxSeconds = macro.loopMaxSeconds;
             macros.add(copy);
         }
-        GameProfile profile = new GameProfile(getString(R.string.profile_copy_name, source.name),
-                getString(R.string.profile_generic_game),
+        GameProfile profile = new GameProfile(uiString(R.string.profile_copy_name, source.name),
+                uiString(R.string.profile_generic_game),
                 source.packageHint, source.macroCount, macros);
         profile.romContextHint = "";
         profile.gameContextBinding = new GameContextBinding();
         profile.defaultForPackage = false;
-        profile.setThemeId(source.effectiveThemeId(HeimdallUi.globalTheme(this)));
+        profile.setThemeId(HeimdallUi.effectiveThemeId(this, source.normalizedThemeId()));
         profile.iconUri = source.iconUri;
         for (GuideEntry guide : source.guides) {
             profile.guides.add(guide.copy());
@@ -13854,11 +14817,12 @@ public class AssistantActivity extends Activity {
         selectedProfile = profile;
         draftWidgetLayout = null;
         settingsTouchpadDraft = null;
+        settingsProfileView = PROFILE_OVERVIEW;
         settingsGameContextBindingDraft = null;
         settingsProfilePackageDraft = null;
-        settingsThemeDraft = null;
-        settingsMacroMappingProtectionInput = null;
-        settingsMacroMappingProtectionDraft = null;
+        clearAppearanceDrafts();
+        settingsMacroDraft = null;
+        macroSettingsView = null;
         applySelectedProfileTheme();
         touchpadSettings = selectedProfile.safeTouchpadSettings();
         closeVirtualMouseDispatcherIfUnused();
@@ -13866,18 +14830,18 @@ public class AssistantActivity extends Activity {
         ProfileStore.saveProfiles(this, profiles);
         FirstSetupState.markProfileCreated(this);
         rebuildContent();
-        showAction(getString(R.string.profile_copied, profile.name));
+        showAction(uiString(R.string.profile_copied, profile.name));
     }
 
     private void addBlankProfile() {
         List<Macro> macros = new ArrayList<>();
         int defaultCount = 4;
         for (int i = 0; i < defaultCount; i++) {
-            macros.add(new Macro(getString(R.string.macro_default_name, i + 1),
+            macros.add(new Macro(uiString(R.string.macro_default_name, i + 1),
                     ProfileStore.steps("wait:80ms")));
         }
-        GameProfile profile = new GameProfile(getString(R.string.profile_new_name),
-                getString(R.string.profile_generic_game), "", defaultCount, macros);
+        GameProfile profile = new GameProfile(uiString(R.string.profile_new_name),
+                uiString(R.string.profile_generic_game), "", defaultCount, macros);
         profile.macroColumns = 4;
         profile.macroRows = 0;
         profile.rightHandPriority = true;
@@ -13888,11 +14852,12 @@ public class AssistantActivity extends Activity {
         selectedProfile = profile;
         draftWidgetLayout = null;
         settingsTouchpadDraft = null;
+        settingsProfileView = PROFILE_OVERVIEW;
         settingsGameContextBindingDraft = null;
         settingsProfilePackageDraft = null;
-        settingsThemeDraft = null;
-        settingsMacroMappingProtectionInput = null;
-        settingsMacroMappingProtectionDraft = null;
+        clearAppearanceDrafts();
+        settingsMacroDraft = null;
+        macroSettingsView = null;
         applySelectedProfileTheme();
         touchpadSettings = selectedProfile.safeTouchpadSettings();
         closeVirtualMouseDispatcherIfUnused();
@@ -13900,12 +14865,12 @@ public class AssistantActivity extends Activity {
         ProfileStore.saveProfiles(this, profiles);
         FirstSetupState.markProfileCreated(this);
         rebuildContent();
-        showAction(getString(R.string.profile_created));
+        showAction(uiString(R.string.profile_created));
     }
 
     private void deleteProfile(int index) {
         if (profiles.size() <= 1) {
-            showErrorAction(getString(R.string.profile_keep_one));
+            showErrorAction(uiString(R.string.profile_keep_one));
             return;
         }
         if (index < 0 || index >= profiles.size()) {
@@ -13929,18 +14894,19 @@ public class AssistantActivity extends Activity {
         selectedProfile = profiles.get(selectedProfileIndex);
         draftWidgetLayout = null;
         settingsTouchpadDraft = null;
+        settingsProfileView = PROFILE_OVERVIEW;
         settingsGameContextBindingDraft = null;
         settingsProfilePackageDraft = null;
-        settingsThemeDraft = null;
-        settingsMacroMappingProtectionInput = null;
-        settingsMacroMappingProtectionDraft = null;
+        clearAppearanceDrafts();
+        settingsMacroDraft = null;
+        macroSettingsView = null;
         applySelectedProfileTheme();
         touchpadSettings = selectedProfile.safeTouchpadSettings();
         closeVirtualMouseDispatcherIfUnused();
         ProfileStore.saveSelectedIndex(this, selectedProfileIndex);
         ProfileStore.saveProfiles(this, profiles);
         rebuildContent();
-        showAction(getString(R.string.profile_deleted_recoverable, removedName));
+        showAction(uiString(R.string.profile_deleted_recoverable, removedName));
     }
 
     private String nonEmpty(String value, String fallback) {
@@ -13951,7 +14917,7 @@ public class AssistantActivity extends Activity {
     private void showTranslationEditor(WidgetLayout.Item item) {
         WidgetLayout.Item profileItem = resolveTranslationProfileItem(item);
         if (profileItem == null) {
-            showErrorAction(getString(R.string.translation_widget_unavailable));
+            showErrorAction(uiString(R.string.translation_widget_unavailable));
             return;
         }
         WidgetLayout.Item draftItem = translationEditorDraft != null
@@ -13972,20 +14938,20 @@ public class AssistantActivity extends Activity {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         shell.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
-        TextView title = text(getString(R.string.translation_editor_title),
+        TextView title = text(uiString(R.string.translation_editor_title),
                 HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true);
         header.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
         Button close = gridCloseButton(() -> {
             if (holder[0] != null) dismissPanelAnimated(holder[0]);
         });
-        close.setContentDescription(getString(R.string.common_close));
+        close.setContentDescription(uiString(R.string.common_close));
         header.addView(close, new LinearLayout.LayoutParams(dp(42), dp(38)));
 
         View headerDivider = new View(this);
         headerDivider.setBackgroundColor(HeimdallUi.componentColors(this).structuralDivider);
         shell.addView(headerDivider, new LinearLayout.LayoutParams(-1, dp(1)));
 
-        TextView help = text(getString(R.string.translation_editor_help),
+        TextView help = text(uiString(R.string.translation_editor_help),
                 HeimdallUi.TYPE_META, MUTED, false);
         help.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         shell.addView(help, new LinearLayout.LayoutParams(-1, dp(36)));
@@ -13998,19 +14964,19 @@ public class AssistantActivity extends Activity {
         scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        addSettingsLabel(body, getString(R.string.translation_source_region));
+        addSettingsLabel(body, uiString(R.string.translation_source_region));
         TextView regionSummary = text("", HeimdallUi.TYPE_HELP, MUTED, false);
         regionSummary.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         regionSummary.setPadding(dp(10), dp(6), dp(10), dp(6));
         regionSummary.setBackground(HeimdallUi.fieldPanel(this, 8));
         body.addView(regionSummary, new LinearLayout.LayoutParams(-1, dp(46)));
-        Button selectRegion = editorButton(getString(R.string.translation_select_region),
+        Button selectRegion = editorButton(uiString(R.string.translation_select_region),
                 this::startTranslationRegionCapture);
         LinearLayout.LayoutParams regionActionParams = new LinearLayout.LayoutParams(-1, dp(46));
         regionActionParams.setMargins(0, dp(5), 0, dp(8));
         body.addView(selectRegion, regionActionParams);
 
-        addSettingsLabel(body, getString(R.string.translation_ocr_script));
+        addSettingsLabel(body, uiString(R.string.translation_ocr_script));
         LinearLayout scriptRow = settingsActionRow(body);
         Button latin = editorButton("Latin", () -> {
             draft.ocrScript = TranslationConfig.SCRIPT_LATIN;
@@ -14033,7 +14999,7 @@ public class AssistantActivity extends Activity {
         scriptRow.addView(chinese);
         scriptRow.addView(korean);
 
-        addSettingsLabel(body, getString(R.string.translation_target_language));
+        addSettingsLabel(body, uiString(R.string.translation_target_language));
         LinearLayout targetRowOne = settingsActionRow(body);
         Button simplified = editorButton("\u7b80\u4f53\u4e2d\u6587", () -> {
             draft.targetLanguage = TranslationConfig.LANGUAGE_CHINESE_SIMPLIFIED;
@@ -14062,25 +15028,25 @@ public class AssistantActivity extends Activity {
         targetRowTwo.addView(targetJapanese);
         targetRowTwo.addView(targetKorean);
 
-        addSettingsLabel(body, getString(R.string.translation_text_size));
+        addSettingsLabel(body, uiString(R.string.translation_text_size));
         LinearLayout textSizeRow = settingsActionRow(body);
         Button textCompact = editorButton(
-                getString(R.string.translation_text_size_compact), () -> {
+                uiString(R.string.translation_text_size_compact), () -> {
                     draft.textSizePreset = TranslationConfig.TEXT_SIZE_COMPACT;
                     if (translationEditorRefresh != null) translationEditorRefresh.run();
                 });
         Button textStandard = editorButton(
-                getString(R.string.translation_text_size_standard), () -> {
+                uiString(R.string.translation_text_size_standard), () -> {
                     draft.textSizePreset = TranslationConfig.TEXT_SIZE_STANDARD;
                     if (translationEditorRefresh != null) translationEditorRefresh.run();
                 });
         Button textLarge = editorButton(
-                getString(R.string.translation_text_size_large), () -> {
+                uiString(R.string.translation_text_size_large), () -> {
                     draft.textSizePreset = TranslationConfig.TEXT_SIZE_LARGE;
                     if (translationEditorRefresh != null) translationEditorRefresh.run();
                 });
         Button textExtraLarge = editorButton(
-                getString(R.string.translation_text_size_extra_large), () -> {
+                uiString(R.string.translation_text_size_extra_large), () -> {
                     draft.textSizePreset = TranslationConfig.TEXT_SIZE_EXTRA_LARGE;
                     if (translationEditorRefresh != null) translationEditorRefresh.run();
                 });
@@ -14089,20 +15055,20 @@ public class AssistantActivity extends Activity {
         textSizeRow.addView(textLarge);
         textSizeRow.addView(textExtraLarge);
 
-        addSettingsLabel(body, getString(R.string.translation_line_spacing));
+        addSettingsLabel(body, uiString(R.string.translation_line_spacing));
         LinearLayout lineSpacingRow = settingsActionRow(body);
         Button spacingCompact = editorButton(
-                getString(R.string.translation_line_spacing_compact), () -> {
+                uiString(R.string.translation_line_spacing_compact), () -> {
                     draft.lineSpacingPreset = TranslationConfig.LINE_SPACING_COMPACT;
                     if (translationEditorRefresh != null) translationEditorRefresh.run();
                 });
         Button spacingStandard = editorButton(
-                getString(R.string.translation_line_spacing_standard), () -> {
+                uiString(R.string.translation_line_spacing_standard), () -> {
                     draft.lineSpacingPreset = TranslationConfig.LINE_SPACING_STANDARD;
                     if (translationEditorRefresh != null) translationEditorRefresh.run();
                 });
         Button spacingRelaxed = editorButton(
-                getString(R.string.translation_line_spacing_relaxed), () -> {
+                uiString(R.string.translation_line_spacing_relaxed), () -> {
                     draft.lineSpacingPreset = TranslationConfig.LINE_SPACING_RELAXED;
                     if (translationEditorRefresh != null) translationEditorRefresh.run();
                 });
@@ -14110,8 +15076,8 @@ public class AssistantActivity extends Activity {
         lineSpacingRow.addView(spacingStandard);
         lineSpacingRow.addView(spacingRelaxed);
 
-        addSettingsLabel(body, getString(R.string.translation_layout_preview));
-        TextView layoutPreview = text(getString(R.string.translation_layout_preview_text),
+        addSettingsLabel(body, uiString(R.string.translation_layout_preview));
+        TextView layoutPreview = text(uiString(R.string.translation_layout_preview_text),
                 draft.textSizeSp(), HeimdallUi.translationTextColor(this), true);
         layoutPreview.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         layoutPreview.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -14119,7 +15085,7 @@ public class AssistantActivity extends Activity {
         body.addView(layoutPreview, new LinearLayout.LayoutParams(-1, dp(104)));
 
         translationEditorRefresh = () -> {
-            regionSummary.setText(getString(R.string.translation_region_summary,
+            regionSummary.setText(uiString(R.string.translation_region_summary,
                     Math.round(draft.regionLeft * 100f),
                     Math.round(draft.regionTop * 100f),
                     Math.round(draft.regionRight * 100f),
@@ -14173,17 +15139,17 @@ public class AssistantActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(0, dp(5), 0, 0);
         shell.addView(actions, new LinearLayout.LayoutParams(-1, dp(58)));
-        actions.addView(editorButton(getString(R.string.common_cancel), () -> {
+        actions.addView(editorButton(uiString(R.string.common_cancel), () -> {
             if (holder[0] != null) dismissPanelAnimated(holder[0]);
         }));
-        Button save = editorButton(getString(R.string.common_save), () -> {
+        Button save = editorButton(uiString(R.string.common_save), () -> {
             TranslationConfig saved = draft.copy();
             profileItem.translationConfig = saved.copy();
             item.translationConfig = saved.copy();
             mirrorTranslationIntoDraft(profileItem, saved);
             invalidateTranslationRuntime(profileItem);
             ProfileStore.saveProfiles(this, profiles);
-            showAction(getString(R.string.translation_editor_saved));
+            showAction(uiString(R.string.translation_editor_saved));
             if (holder[0] != null) {
                 dismissPanelAnimated(holder[0], this::rebuildContent);
             } else {
@@ -14205,13 +15171,13 @@ public class AssistantActivity extends Activity {
 
     private void showKeyboardPadEditor(WidgetLayout.Item item) {
         if (item == null || hasUnsavedWidgetLayout()) {
-            showErrorAction(getString(R.string.keyboard_pad_save_layout_first));
+            showErrorAction(uiString(R.string.keyboard_pad_save_layout_first));
             return;
         }
         WidgetLayout.Item profileItem = resolveProfileWidgetItem(
                 item, WidgetLayout.TYPE_KEYBOARD_PAD);
         if (profileItem == null) {
-            showErrorAction(getString(R.string.keyboard_pad_save_layout_first));
+            showErrorAction(uiString(R.string.keyboard_pad_save_layout_first));
             return;
         }
         if (keyboardPadEditorActive) {
@@ -14233,20 +15199,20 @@ public class AssistantActivity extends Activity {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         shell.addView(header, new LinearLayout.LayoutParams(-1, dp(50)));
-        TextView title = text(getString(R.string.keyboard_pad_editor_title),
+        TextView title = text(uiString(R.string.keyboard_pad_editor_title),
                 HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true);
         header.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
         Button close = gridCloseButton(() -> {
             if (holder[0] != null) dismissPanelAnimated(holder[0]);
         });
-        close.setContentDescription(getString(R.string.common_close));
+        close.setContentDescription(uiString(R.string.common_close));
         header.addView(close, new LinearLayout.LayoutParams(dp(42), dp(38)));
 
         View divider = new View(this);
         divider.setBackgroundColor(HeimdallUi.componentColors(this).structuralDivider);
         shell.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
 
-        TextView help = text(getString(R.string.keyboard_pad_editor_help),
+        TextView help = text(uiString(R.string.keyboard_pad_editor_help),
                 HeimdallUi.TYPE_META, MUTED, false);
         help.setGravity(Gravity.CENTER_VERTICAL);
         help.setPadding(dp(2), 0, dp(2), 0);
@@ -14266,7 +15232,7 @@ public class AssistantActivity extends Activity {
         LinearLayout.LayoutParams countRowParams = new LinearLayout.LayoutParams(0, -1, 0.44f);
         countRowParams.setMargins(0, 0, dp(8), 0);
         toolsRow.addView(countRow, countRowParams);
-        TextView countLabel = text(getString(R.string.keyboard_pad_key_count),
+        TextView countLabel = text(uiString(R.string.keyboard_pad_key_count),
                 HeimdallUi.TYPE_LABEL, TEXT, true);
         countLabel.setGravity(Gravity.CENTER_VERTICAL);
         countRow.addView(countLabel, new LinearLayout.LayoutParams(0, -1, 1));
@@ -14289,18 +15255,18 @@ public class AssistantActivity extends Activity {
         layoutRow.setOrientation(LinearLayout.HORIZONTAL);
         layoutRow.setGravity(Gravity.CENTER_VERTICAL);
         toolsRow.addView(layoutRow, new LinearLayout.LayoutParams(0, -1, 0.56f));
-        TextView layoutLabel = text(getString(R.string.keyboard_pad_layout),
+        TextView layoutLabel = text(uiString(R.string.keyboard_pad_layout),
                 HeimdallUi.TYPE_LABEL, TEXT, true);
         layoutLabel.setGravity(Gravity.CENTER_VERTICAL);
         layoutRow.addView(layoutLabel, new LinearLayout.LayoutParams(0, -1, 1));
         Button horizontalLayout = editorButton(
-                getString(R.string.keyboard_pad_layout_horizontal), () -> {
+                uiString(R.string.keyboard_pad_layout_horizontal), () -> {
                     draft.setLayoutMode(KeyboardPad.LAYOUT_HORIZONTAL);
                     if (refreshEditor[0] != null) refreshEditor[0].run();
                 });
         layoutRow.addView(horizontalLayout, new LinearLayout.LayoutParams(dp(104), -1));
         Button verticalLayout = editorButton(
-                getString(R.string.keyboard_pad_layout_vertical), () -> {
+                uiString(R.string.keyboard_pad_layout_vertical), () -> {
                     draft.setLayoutMode(KeyboardPad.LAYOUT_VERTICAL);
                     if (refreshEditor[0] != null) refreshEditor[0].run();
                 });
@@ -14355,16 +15321,16 @@ public class AssistantActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(0, dp(5), 0, 0);
         shell.addView(actions, new LinearLayout.LayoutParams(-1, dp(58)));
-        actions.addView(editorButton(getString(R.string.common_cancel), () -> {
+        actions.addView(editorButton(uiString(R.string.common_cancel), () -> {
             if (holder[0] != null) dismissPanelAnimated(holder[0]);
         }));
-        Button save = editorButton(getString(R.string.common_save), () -> {
+        Button save = editorButton(uiString(R.string.common_save), () -> {
             KeyboardPad saved = draft.copy();
             profileItem.keyboardPad = saved.copy();
             item.keyboardPad = saved.copy();
             mirrorKeyboardPadIntoEquivalentDraft(profileItem, saved);
             ProfileStore.saveProfiles(this, profiles);
-            showAction(getString(R.string.keyboard_pad_saved));
+            showAction(uiString(R.string.keyboard_pad_saved));
             if (holder[0] != null) {
                 dismissPanelAnimated(holder[0], this::rebuildContent);
             } else {
@@ -14409,13 +15375,13 @@ public class AssistantActivity extends Activity {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         shell.addView(header, new LinearLayout.LayoutParams(-1, dp(50)));
-        TextView title = text(getString(R.string.keyboard_pad_key_editor_title),
+        TextView title = text(uiString(R.string.keyboard_pad_key_editor_title),
                 HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true);
         header.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
         Button close = gridCloseButton(() -> {
             if (holder[0] != null) dismissPanelAnimated(holder[0]);
         });
-        close.setContentDescription(getString(R.string.common_close));
+        close.setContentDescription(uiString(R.string.common_close));
         header.addView(close, new LinearLayout.LayoutParams(dp(42), dp(38)));
 
         ScrollView scroll = new ScrollView(this);
@@ -14427,7 +15393,7 @@ public class AssistantActivity extends Activity {
         body.setPadding(dp(2), dp(4), dp(2), dp(10));
         scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
 
-        body.addView(text(getString(R.string.keyboard_pad_action_type),
+        body.addView(text(uiString(R.string.keyboard_pad_action_type),
                 HeimdallUi.TYPE_LABEL, MUTED, true),
                 new LinearLayout.LayoutParams(-1, dp(28)));
         LinearLayout actionTypeRow = new LinearLayout(this);
@@ -14435,7 +15401,7 @@ public class AssistantActivity extends Activity {
         body.addView(actionTypeRow, new LinearLayout.LayoutParams(-1, dp(50)));
         final Button[] actionTypeButtons = new Button[2];
         Button keyboardBindingAction = editorButton(
-                getString(R.string.keyboard_pad_action_keyboard_binding), () -> {
+                uiString(R.string.keyboard_pad_action_keyboard_binding), () -> {
                     draftActionType[0] = KeyboardPad.ACTION_KEYBOARD_BINDING;
                     draftHeimdallAction[0] = "";
                     HeimdallUi.applyChoiceButton(this, actionTypeButtons[0], true);
@@ -14445,7 +15411,7 @@ public class AssistantActivity extends Activity {
         actionTypeRow.addView(keyboardBindingAction,
                 new LinearLayout.LayoutParams(0, -1, 1));
         Button openFullKeyboardAction = editorButton(
-                getString(R.string.keypad_action_open_full_keyboard), () -> {
+                uiString(R.string.keypad_action_open_full_keyboard), () -> {
                     draftActionType[0] = KeyboardPad.ACTION_HEIMDALL;
                     draftHeimdallAction[0] =
                             HeimdallActionCatalog.ACTION_OPEN_VIRTUAL_KEYBOARD;
@@ -14461,12 +15427,12 @@ public class AssistantActivity extends Activity {
                 KeyboardPad.ACTION_KEYBOARD_BINDING.equals(draftActionType[0]));
         HeimdallUi.applyChoiceButton(this, openFullKeyboardAction,
                 KeyboardPad.ACTION_HEIMDALL.equals(draftActionType[0]));
-        TextView actionTypeHelp = text(getString(R.string.keyboard_pad_action_help),
+        TextView actionTypeHelp = text(uiString(R.string.keyboard_pad_action_help),
                 HeimdallUi.TYPE_META, MUTED, false);
         actionTypeHelp.setPadding(dp(2), dp(2), dp(2), dp(4));
         body.addView(actionTypeHelp, new LinearLayout.LayoutParams(-1, dp(42)));
 
-        body.addView(text(getString(R.string.keyboard_pad_keyboard_key),
+        body.addView(text(uiString(R.string.keyboard_pad_keyboard_key),
                 HeimdallUi.TYPE_LABEL, MUTED, true),
                 new LinearLayout.LayoutParams(-1, dp(28)));
         Button keyButton = editorButton(KeyboardKeyCatalog.labelForCode(draftKeyCode[0]),
@@ -14475,7 +15441,7 @@ public class AssistantActivity extends Activity {
         HeimdallUi.applyChoiceButton(this, keyButton, true);
         body.addView(keyButton, new LinearLayout.LayoutParams(-1, dp(50)));
 
-        body.addView(text(getString(R.string.keyboard_pad_modifiers),
+        body.addView(text(uiString(R.string.keyboard_pad_modifiers),
                 HeimdallUi.TYPE_LABEL, MUTED, true),
                 new LinearLayout.LayoutParams(-1, dp(32)));
         LinearLayout modifierRow = new LinearLayout(this);
@@ -14495,7 +15461,7 @@ public class AssistantActivity extends Activity {
             modifierRow.addView(input, new LinearLayout.LayoutParams(0, -1, 1));
         }
 
-        body.addView(text(getString(R.string.keyboard_pad_behavior),
+        body.addView(text(uiString(R.string.keyboard_pad_behavior),
                 HeimdallUi.TYPE_LABEL, MUTED, true),
                 new LinearLayout.LayoutParams(-1, dp(32)));
         LinearLayout behaviorRow = new LinearLayout(this);
@@ -14503,8 +15469,8 @@ public class AssistantActivity extends Activity {
         body.addView(behaviorRow, new LinearLayout.LayoutParams(-1, dp(48)));
         String[] behaviorValues = {KeyboardPad.BEHAVIOR_PRESS,
                 KeyboardPad.BEHAVIOR_WHILE_HELD};
-        String[] behaviorLabels = {getString(R.string.keyboard_pad_behavior_press),
-                getString(R.string.keyboard_pad_behavior_while_held)};
+        String[] behaviorLabels = {uiString(R.string.keyboard_pad_behavior_press),
+                uiString(R.string.keyboard_pad_behavior_while_held)};
         Button[] behaviorButtons = new Button[behaviorValues.length];
         for (int i = 0; i < behaviorValues.length; i++) {
             final String value = behaviorValues[i];
@@ -14521,12 +15487,12 @@ public class AssistantActivity extends Activity {
             buttonParams.setMargins(i == 0 ? 0 : dp(4), 0, 0, 0);
             behaviorRow.addView(button, buttonParams);
         }
-        TextView behaviorHelp = text(getString(R.string.keyboard_pad_behavior_help),
+        TextView behaviorHelp = text(uiString(R.string.keyboard_pad_behavior_help),
                 HeimdallUi.TYPE_META, MUTED, false);
         behaviorHelp.setPadding(dp(2), dp(2), dp(2), dp(6));
         body.addView(behaviorHelp, new LinearLayout.LayoutParams(-1, dp(54)));
 
-        body.addView(text(getString(R.string.keyboard_pad_display_label),
+        body.addView(text(uiString(R.string.keyboard_pad_display_label),
                 HeimdallUi.TYPE_LABEL, MUTED, true),
                 new LinearLayout.LayoutParams(-1, dp(28)));
         EditText labelInput = new EditText(this);
@@ -14536,14 +15502,14 @@ public class AssistantActivity extends Activity {
         styleDarkEditText(labelInput);
         body.addView(labelInput, new LinearLayout.LayoutParams(-1, dp(50)));
 
-        body.addView(text(getString(R.string.keyboard_pad_display_icon),
+        body.addView(text(uiString(R.string.keyboard_pad_display_icon),
                 HeimdallUi.TYPE_LABEL, MUTED, true),
                 new LinearLayout.LayoutParams(-1, dp(32)));
         Button iconButton = editorButton(keyboardPadIconLabel(draftIconKey[0]),
                 () -> showKeyboardPadIconPicker(draftIconKey, null));
         iconButton.setOnClickListener(v -> showKeyboardPadIconPicker(draftIconKey, iconButton));
         body.addView(iconButton, new LinearLayout.LayoutParams(-1, dp(50)));
-        TextView displayHelp = text(getString(R.string.keyboard_pad_display_hint),
+        TextView displayHelp = text(uiString(R.string.keyboard_pad_display_hint),
                 HeimdallUi.TYPE_META, MUTED, false);
         displayHelp.setPadding(dp(2), dp(4), dp(2), dp(4));
         body.addView(displayHelp, new LinearLayout.LayoutParams(-1, dp(44)));
@@ -14557,7 +15523,7 @@ public class AssistantActivity extends Activity {
         actions.setPadding(0, dp(5), 0, 0);
         shell.addView(actions, new LinearLayout.LayoutParams(-1, dp(58)));
         if (onDeleted != null) {
-            actions.addView(editorButton(getString(R.string.keyboard_pad_delete_key), () -> {
+            actions.addView(editorButton(uiString(R.string.keyboard_pad_delete_key), () -> {
                 if (holder[0] != null) {
                     dismissPanelAnimated(holder[0], onDeleted);
                 } else {
@@ -14565,10 +15531,10 @@ public class AssistantActivity extends Activity {
                 }
             }));
         }
-        actions.addView(editorButton(getString(R.string.common_cancel), () -> {
+        actions.addView(editorButton(uiString(R.string.common_cancel), () -> {
             if (holder[0] != null) dismissPanelAnimated(holder[0]);
         }));
-        Button save = editorButton(getString(R.string.common_save), () -> {
+        Button save = editorButton(uiString(R.string.common_save), () -> {
             key.binding.linuxKeyCode = draftKeyCode[0];
             key.binding.ctrl = draftModifiers[0];
             key.binding.shift = draftModifiers[1];
@@ -14608,13 +15574,13 @@ public class AssistantActivity extends Activity {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         shell.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
-        header.addView(text(getString(R.string.keyboard_pad_keyboard_key),
+        header.addView(text(uiString(R.string.keyboard_pad_keyboard_key),
                 HeimdallUi.TYPE_PAGE_TITLE, TEXT, true),
                 new LinearLayout.LayoutParams(0, -1, 1));
         Button close = gridCloseButton(() -> {
             if (holder[0] != null) dismissPanelAnimated(holder[0]);
         });
-        close.setContentDescription(getString(R.string.common_close));
+        close.setContentDescription(uiString(R.string.common_close));
         header.addView(close, new LinearLayout.LayoutParams(dp(42), dp(38)));
 
         ScrollView scroll = new ScrollView(this);
@@ -14672,13 +15638,13 @@ public class AssistantActivity extends Activity {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         shell.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
-        header.addView(text(getString(R.string.keyboard_pad_icon_picker_title),
+        header.addView(text(uiString(R.string.keyboard_pad_icon_picker_title),
                 HeimdallUi.TYPE_PAGE_TITLE, TEXT, true),
                 new LinearLayout.LayoutParams(0, -1, 1));
         Button close = gridCloseButton(() -> {
             if (holder[0] != null) dismissPanelAnimated(holder[0]);
         });
-        close.setContentDescription(getString(R.string.common_close));
+        close.setContentDescription(uiString(R.string.common_close));
         header.addView(close, new LinearLayout.LayoutParams(dp(42), dp(38)));
 
         ScrollView scroll = new ScrollView(this);
@@ -14689,10 +15655,10 @@ public class AssistantActivity extends Activity {
         list.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
 
-        Button noIcon = editorButton(getString(R.string.keyboard_pad_display_no_icon), () -> {
+        Button noIcon = editorButton(uiString(R.string.keyboard_pad_display_no_icon), () -> {
             draftIconKey[0] = "";
             if (valueButton != null) {
-                valueButton.setText(getString(R.string.keyboard_pad_display_no_icon));
+                valueButton.setText(uiString(R.string.keyboard_pad_display_no_icon));
             }
             if (holder[0] != null) dismissPanelAnimated(holder[0]);
         });
@@ -14792,12 +15758,12 @@ public class AssistantActivity extends Activity {
 
     private String keyboardPadIconLabel(String iconKey) {
         if (iconKey == null || iconKey.trim().isEmpty()) {
-            return getString(R.string.keyboard_pad_display_no_icon);
+            return uiString(R.string.keyboard_pad_display_no_icon);
         }
         MacroIconRepository.MacroIconOption option =
                 MacroIconRepository.findByKey(this, iconKey.trim());
         return option == null
-                ? getString(R.string.keyboard_pad_display_no_icon)
+                ? uiString(R.string.keyboard_pad_display_no_icon)
                 : option.displayName;
     }
 
@@ -14808,311 +15774,202 @@ public class AssistantActivity extends Activity {
         }
         String[] draftIconKey = {macro.iconKey};
         String[] draftRole = {macro.normalizedRole()};
-        int[] draftLoopSeconds = {macro.loopMaxSeconds};
 
-        LinearLayout editorShell = new LinearLayout(this);
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout editorShell = new LinearLayout(this) {
+            @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                // Leave room for the existing text viewport to reveal a focused field.
+                boolean compact = MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED
+                        && MeasureSpec.getSize(heightMeasureSpec) < dp(148);
+                int visibility = compact ? GONE : VISIBLE;
+                if (header.getVisibility() != visibility) {
+                    header.setVisibility(visibility);
+                    footer.setVisibility(visibility);
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+        };
         editorShell.setOrientation(LinearLayout.VERTICAL);
+        editorShell.setFocusableInTouchMode(true);
         editorShell.setBackground(HeimdallUi.isFreyaFamily(this)
                 ? HeimdallUi.cncFlush(this, 14)
                 : HeimdallUi.glassSurface(this, ThemeGlassColors.OVERLAY, 14, 2));
+        editorShell.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout editorHeader = new LinearLayout(this);
-        editorHeader.setOrientation(LinearLayout.HORIZONTAL);
-        editorHeader.setGravity(Gravity.CENTER_VERTICAL);
-        editorHeader.setPadding(dp(16), 0, dp(16), 0);
-        editorShell.addView(editorHeader, new LinearLayout.LayoutParams(-1, dp(58)));
-
-        LinearLayout heading = new LinearLayout(this);
-        heading.setOrientation(LinearLayout.VERTICAL);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        editorHeader.addView(heading, new LinearLayout.LayoutParams(0, -1, 1));
-
-        TextView titleView = text(getString(R.string.macro_editor_title),
-                HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true);
-        heading.addView(titleView, new LinearLayout.LayoutParams(-1, dp(30)));
-        TextView editorSubtitle = text(getString(R.string.macro_editor_subtitle,
-                nonEmpty(macro.label, getString(R.string.common_macro_fallback)),
-                getResources().getQuantityString(R.plurals.step_count,
-                        draftSteps.size(), draftSteps.size())), 11, MUTED, false);
-        heading.addView(editorSubtitle, new LinearLayout.LayoutParams(-1, dp(20)));
-
-        View headerDivider = new View(this);
-        headerDivider.setBackgroundColor(HeimdallUi.componentColors(this).structuralDivider);
-        editorShell.addView(headerDivider, new LinearLayout.LayoutParams(-1, dp(1)));
-
-        LinearLayout editorBody = new LinearLayout(this);
-        editorBody.setOrientation(LinearLayout.HORIZONTAL);
-        editorBody.setPadding(dp(14), dp(12), dp(14), dp(10));
-        editorShell.addView(editorBody, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        ScrollView basicsScroll = new ScrollView(this);
-        basicsScroll.setFillViewport(false);
-        basicsScroll.setScrollbarFadingEnabled(false);
-        editorBody.addView(basicsScroll, new LinearLayout.LayoutParams(0, -1, 38));
-
-        LinearLayout basics = new LinearLayout(this);
-        basics.setOrientation(LinearLayout.VERTICAL);
-        basics.setPadding(dp(2), 0, dp(12), dp(4));
-        basicsScroll.addView(basics, new ScrollView.LayoutParams(-1, -2));
-
-        TextView basicsLabel = text(getString(R.string.macro_editor_basic_info),
-                HeimdallUi.TYPE_SECTION_TITLE, TEXT, true);
-        basics.addView(basicsLabel, new LinearLayout.LayoutParams(-1, dp(30)));
-
-        TextView nameLabel = text(getString(R.string.macro_editor_button_name),
-                HeimdallUi.TYPE_LABEL, MUTED, true);
-        basics.addView(nameLabel, new LinearLayout.LayoutParams(-1, dp(26)));
-
-        EditText labelInput = new EditText(this);
-        labelInput.setSingleLine(true);
-        labelInput.setText(macro.label);
-        styleDarkEditText(labelInput);
-        basics.addView(labelInput, new LinearLayout.LayoutParams(-1, dp(50)));
-
-        TextView roleLabel = text(getString(R.string.macro_editor_emphasis),
-                HeimdallUi.TYPE_LABEL, MUTED, true);
-        basics.addView(roleLabel, new LinearLayout.LayoutParams(-1, dp(28)));
-
-        LinearLayout roleRow = new LinearLayout(this);
-        roleRow.setOrientation(LinearLayout.HORIZONTAL);
-        String[] roleValues = {Macro.ROLE_PRIMARY, Macro.ROLE_SECONDARY, Macro.ROLE_UTILITY};
-        String[] roleLabels = {getString(R.string.macro_role_short_high),
-                getString(R.string.macro_role_short_medium),
-                getString(R.string.macro_role_short_low)};
-        Button[] roleButtons = new Button[roleValues.length];
-        for (int i = 0; i < roleValues.length; i++) {
-            final String role = roleValues[i];
-            Button roleButton = editorButton(roleLabels[i], () -> {
-                draftRole[0] = role;
-                for (int j = 0; j < roleButtons.length; j++) {
-                    HeimdallUi.applyMacroRoleChoiceButton(this, roleButtons[j], j,
-                            roleValues[j].equals(draftRole[0]));
-                }
-            });
-            roleButton.setTextSize(11);
-            roleButton.setSingleLine(true);
-            roleButton.setPadding(dp(2), 0, dp(2), 0);
-            HeimdallUi.applyMacroRoleChoiceButton(this, roleButton, i, role.equals(draftRole[0]));
-            roleButtons[i] = roleButton;
-            LinearLayout.LayoutParams roleParams = new LinearLayout.LayoutParams(0, -1, 1);
-            roleParams.setMargins(i == 0 ? 0 : dp(3), 0, 0, 0);
-            roleRow.addView(roleButton, roleParams);
-        }
-        LinearLayout.LayoutParams roleRowParams = new LinearLayout.LayoutParams(-1, dp(46));
-        roleRowParams.setMargins(0, 0, 0, dp(4));
-        basics.addView(roleRow, roleRowParams);
-
-        TextView iconLabel = text(getString(R.string.macro_editor_icon),
-                HeimdallUi.TYPE_LABEL, MUTED, true);
-        basics.addView(iconLabel, new LinearLayout.LayoutParams(-1, dp(28)));
-
-        LinearLayout iconRow = new LinearLayout(this);
-        iconRow.setOrientation(LinearLayout.HORIZONTAL);
-        iconRow.setGravity(Gravity.CENTER_VERTICAL);
-        basics.addView(iconRow, new LinearLayout.LayoutParams(-1, dp(112)));
+        LinearLayout identity = new LinearLayout(this);
+        identity.setGravity(Gravity.CENTER_VERTICAL);
+        identity.setPaddingRelative(dp(16), 0, dp(12), 0);
+        header.addView(identity, new LinearLayout.LayoutParams(-1, dp(52)));
+        header.addView(LibraryPageUi.divider(this));
 
         ImageView iconPreview = new ImageView(this);
         iconPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        iconPreview.setPadding(dp(14), dp(14), dp(14), dp(14));
-        iconPreview.setBackground(HeimdallUi.isFreyaFamily(this)
-                ? HeimdallUi.cncShallowInset(this, 10)
-                : HeimdallUi.insetPanel(this, 10));
+        iconPreview.setPadding(dp(7), dp(7), dp(7), dp(7));
+        iconPreview.setBackground(HeimdallUi.fieldPanel(this, 8));
         updateMacroIconPreview(iconPreview, macro, draftIconKey[0]);
-        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(dp(84), dp(84));
-        previewParams.setMargins(0, dp(4), dp(10), dp(4));
-        iconRow.addView(iconPreview, previewParams);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(34), dp(34));
+        iconParams.setMarginEnd(dp(9));
+        identity.addView(iconPreview, iconParams);
 
-        LinearLayout iconActions = new LinearLayout(this);
-        iconActions.setOrientation(LinearLayout.VERTICAL);
-        iconRow.addView(iconActions, new LinearLayout.LayoutParams(0, -1, 1));
-        Button chooseIconButton = editorButton(getString(R.string.macro_editor_choose_icon), () ->
-                showMacroIconPicker(macro, draftIconKey, iconPreview));
-        iconActions.addView(chooseIconButton, new LinearLayout.LayoutParams(-1, 0, 1));
-        Button defaultIconButton = editorButton(getString(R.string.macro_editor_use_default), () -> {
-            draftIconKey[0] = null;
-            updateMacroIconPreview(iconPreview, macro, null);
-        });
-        iconActions.addView(defaultIconButton, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.setGravity(Gravity.CENTER_VERTICAL);
+        identity.addView(names, new LinearLayout.LayoutParams(0, -1, 1));
+        names.addView(text(uiString(R.string.macro_editor_title), HeimdallUi.TYPE_META, MUTED, false));
+        TextView namePreview = text(nonEmpty(macro.label,
+                uiString(R.string.common_macro_fallback)), HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true);
+        namePreview.setSingleLine(true);
+        namePreview.setEllipsize(TextUtils.TruncateAt.END);
+        names.addView(namePreview);
 
-        TextView loopLabel = text(getString(R.string.macro_loop_title),
-                HeimdallUi.TYPE_LABEL, MUTED, true);
-        basics.addView(loopLabel, new LinearLayout.LayoutParams(-1, dp(28)));
-        Button loopToggle = editorButton("", () -> {});
-        int[] loopDurations = {30, 60, 180, 300};
-        Button[] durationButtons = new Button[loopDurations.length];
-        Runnable updateLoopChoices = () -> {
-            loopToggle.setText(draftLoopSeconds[0] == 0
-                    ? getString(R.string.macro_loop_off)
-                    : getString(R.string.macro_loop_on));
-            loopToggle.setSelected(draftLoopSeconds[0] > 0);
-            HeimdallUi.applyChoiceButton(this, loopToggle, draftLoopSeconds[0] > 0);
-            for (int i = 0; i < durationButtons.length; i++) {
-                if (durationButtons[i] != null) {
-                    durationButtons[i].setSelected(draftLoopSeconds[0] == loopDurations[i]);
-                    HeimdallUi.applyChoiceButton(this, durationButtons[i],
-                            draftLoopSeconds[0] == loopDurations[i]);
-                }
-            }
-        };
-        loopToggle.setOnClickListener(v -> {
-            draftLoopSeconds[0] = draftLoopSeconds[0] == 0
-                    ? Macro.DEFAULT_LOOP_SECONDS : 0;
-            updateLoopChoices.run();
-        });
-        loopToggle.setSingleLine(true);
-        basics.addView(loopToggle, new LinearLayout.LayoutParams(-1, dp(44)));
-        TextView loopLimitLabel = text(getString(R.string.macro_loop_limit),
-                HeimdallUi.TYPE_META, MUTED, false);
-        LinearLayout.LayoutParams loopLimitParams = new LinearLayout.LayoutParams(-1, dp(22));
-        loopLimitParams.setMargins(0, dp(4), 0, 0);
-        basics.addView(loopLimitLabel, loopLimitParams);
-        LinearLayout loopDurationGrid = new LinearLayout(this);
-        loopDurationGrid.setOrientation(LinearLayout.VERTICAL);
-        for (int i = 0; i < loopDurations.length; i++) {
-            final int seconds = loopDurations[i];
-            if (i % 2 == 0) {
-                LinearLayout row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                loopDurationGrid.addView(row, new LinearLayout.LayoutParams(-1, dp(44)));
-            }
-            Button durationButton = editorButton(getString(R.string.macro_loop_minutes_seconds,
-                    seconds < 60 ? seconds : seconds / 60,
-                    seconds < 60 ? getString(R.string.macro_loop_seconds_unit)
-                            : getString(R.string.macro_loop_minutes_unit)), () -> {
-                draftLoopSeconds[0] = seconds;
-                updateLoopChoices.run();
-            });
-            durationButton.setTextSize(HeimdallUi.TYPE_BUTTON_COMPACT);
-            durationButton.setSingleLine(true);
-            durationButton.setPadding(dp(2), 0, dp(2), 0);
-            durationButtons[i] = durationButton;
-            LinearLayout.LayoutParams durationParams = new LinearLayout.LayoutParams(0, -1, 1);
-            durationParams.setMargins(0, dp(3), dp(4), dp(3));
-            LinearLayout row = (LinearLayout) loopDurationGrid.getChildAt(i / 2);
-            row.addView(durationButton, durationParams);
-        }
-        updateLoopChoices.run();
-        basics.addView(loopDurationGrid, new LinearLayout.LayoutParams(-1, -2));
-        TextView loopHelp = text(getString(R.string.macro_loop_help),
-                HeimdallUi.TYPE_META, MUTED, false);
-        basics.addView(loopHelp, new LinearLayout.LayoutParams(-1, -2));
-
-        View columnDivider = new View(this);
-        columnDivider.setBackgroundColor(HeimdallUi.componentColors(this).structuralDivider);
-        LinearLayout.LayoutParams columnDividerParams = new LinearLayout.LayoutParams(dp(1), -1);
-        columnDividerParams.setMargins(dp(2), dp(2), dp(12), dp(2));
-        editorBody.addView(columnDivider, columnDividerParams);
-
-        LinearLayout stepsPanel = new LinearLayout(this);
-        stepsPanel.setOrientation(LinearLayout.VERTICAL);
-        editorBody.addView(stepsPanel, new LinearLayout.LayoutParams(0, -1, 62));
-
-        TextView stepsLabel = text(getString(R.string.macro_editor_steps),
-                HeimdallUi.TYPE_SECTION_TITLE, TEXT, true);
-        stepsPanel.addView(stepsLabel, new LinearLayout.LayoutParams(-1, dp(30)));
+        LinearLayout settings = new LinearLayout(this);
+        settings.setOrientation(LinearLayout.VERTICAL);
+        settings.setVisibility(View.GONE);
+        Button settingsButton = macroEditorAction(R.string.macro_editor_button_settings,
+                R.drawable.ic_settings, () -> {});
+        settingsButton.setOnClickListener(view -> runAfterTextInputFocusRelease(() -> {
+            boolean opening = settings.getVisibility() != View.VISIBLE;
+            settings.setVisibility(opening ? View.VISIBLE : View.GONE);
+            LibraryPageUi.styleTab(settingsButton, opening);
+            if (opening) settings.post(() ->
+                    requestMacroEditorReveal(settings, dp(96)));
+        }));
+        LibraryPageUi.styleTab(settingsButton, false);
+        identity.addView(settingsButton, new LinearLayout.LayoutParams(-2, dp(44)));
 
         ScrollView stepScroll = new ScrollView(this);
         stepScroll.setFillViewport(false);
-        stepScroll.setScrollbarFadingEnabled(false);
-        stepScroll.setBackground(HeimdallUi.isFreyaFamily(this)
-                ? HeimdallUi.cncShallowInset(this, 10)
-                : HeimdallUi.insetPanel(this, 10));
+        editorShell.addView(stepScroll, new LinearLayout.LayoutParams(-1, -2, 1f));
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPaddingRelative(dp(16), 0, dp(16), 0);
+        stepScroll.addView(body, new ScrollView.LayoutParams(-1, -2));
+
+        LinearLayout stepActions = new LinearLayout(this);
+        stepActions.setGravity(Gravity.CENTER_VERTICAL);
+        TextView stepHeading = LibraryPageUi.label(this, uiString(R.string.macro_editor_steps),
+                HeimdallUi.TYPE_SECTION_TITLE, true);
+        stepHeading.setSingleLine(true);
+        stepHeading.setEllipsize(TextUtils.TruncateAt.END);
+        stepActions.addView(stepHeading, new LinearLayout.LayoutParams(0, -2, 1));
+        body.addView(stepActions, new LinearLayout.LayoutParams(-1, dp(44)));
+        body.addView(LibraryPageUi.divider(this));
+
         LinearLayout stepsList = new LinearLayout(this);
         stepsList.setOrientation(LinearLayout.VERTICAL);
-        stepsList.setPadding(dp(6), dp(4), dp(6), dp(4));
         stepsList.setTag(Boolean.TRUE);
-        stepScroll.addView(stepsList, new ScrollView.LayoutParams(-1, -2));
-        LinearLayout.LayoutParams stepScrollParams = new LinearLayout.LayoutParams(-1, 0, 1);
-        stepScrollParams.setMargins(0, 0, 0, dp(6));
-        stepsPanel.addView(stepScroll, stepScrollParams);
+        LinearLayout stepTools = createMacroStepTools(draftSteps, stepsList);
+        body.addView(stepTools, new LinearLayout.LayoutParams(-1, -2));
+        body.addView(stepsList, new LinearLayout.LayoutParams(-1, -2));
         renderStepList(draftSteps, stepsList);
+        body.addView(LibraryPageUi.divider(this));
 
-        LinearLayout captureRow = new LinearLayout(this);
-        captureRow.setOrientation(LinearLayout.HORIZONTAL);
-        TextView addLabel = text(getString(R.string.macro_editor_add_step),
-                HeimdallUi.TYPE_LABEL, MUTED, true);
-        stepsPanel.addView(addLabel, new LinearLayout.LayoutParams(-1, dp(24)));
+        Button record = macroEditorAction(R.string.macro_editor_record_controller,
+                R.drawable.ic_macro_gamepad,
+                () -> showGamepadRecordingPanel(draftSteps, stepsList, -1));
+        stepActions.addView(record, new LinearLayout.LayoutParams(-2, -1));
+        Button addStep = macroEditorAction(R.string.macro_editor_add_step, R.drawable.ic_add,
+                () -> runAfterTextInputFocusRelease(() -> stepTools.setVisibility(
+                        stepTools.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE)));
+        addStep.setTextColor(HeimdallUi.accent(this));
+        stepActions.addView(addStep, new LinearLayout.LayoutParams(-2, -1));
 
-        LinearLayout gamepadRow = new LinearLayout(this);
-        gamepadRow.setOrientation(LinearLayout.HORIZONTAL);
-        stepsPanel.addView(gamepadRow, new LinearLayout.LayoutParams(-1, dp(48)));
-        Button gamepadRecordButton = editorButton(
-                getString(R.string.macro_editor_record_controller), () ->
-                showGamepadRecordingPanel(draftSteps, stepsList, -1));
-        setLeftIcon(gamepadRecordButton, R.drawable.ic_macro_gamepad,
-                HeimdallUi.textColor(this), dp(18));
-        gamepadRecordButton.setCompoundDrawablePadding(dp(7));
-        gamepadRow.addView(gamepadRecordButton);
-        Button gamepadComposeButton = editorButton(
-                getString(R.string.macro_editor_compose_controller), () ->
-                showGamepadSequenceEditor(draftSteps, stepsList, -1));
-        setLeftIcon(gamepadComposeButton, R.drawable.ic_macro_gamepad,
-                HeimdallUi.textColor(this), dp(18));
-        gamepadComposeButton.setCompoundDrawablePadding(dp(7));
-        gamepadRow.addView(gamepadComposeButton);
+        body.addView(settings, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout namesRow = macroEditorSettingsRow(settings);
+        LinearLayout nameCell = macroEditorSettingsCell(namesRow, false);
+        TextView nameLabel = macroEditorSettingLabel(R.string.macro_editor_button_name);
+        nameCell.addView(nameLabel, new LinearLayout.LayoutParams(-2, -2));
+        EditText labelInput = new EditText(this);
+        labelInput.setSingleLine(true);
+        labelInput.setText(macro.label);
+        labelInput.setTextSize(HeimdallUi.TYPE_BODY);
+        labelInput.setId(View.generateViewId());
+        nameLabel.setLabelFor(labelInput.getId());
+        styleDarkEditText(labelInput);
+        LinearLayout.LayoutParams fieldParams = new LinearLayout.LayoutParams(0, dp(36), 1);
+        fieldParams.setMarginStart(dp(6));
+        nameCell.addView(labelInput, fieldParams);
+        labelInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                namePreview.setText(nonEmpty(value.toString().trim(),
+                        uiString(R.string.common_macro_fallback)));
+            }
+            @Override public void afterTextChanged(Editable text) {}
+        });
 
-        stepsPanel.addView(captureRow, new LinearLayout.LayoutParams(-1, dp(46)));
+        LinearLayout iconCell = macroEditorSettingsCell(namesRow, true);
+        iconCell.addView(macroEditorSettingLabel(R.string.macro_editor_icon),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        Button chooseIcon = macroEditorAction(R.string.macro_editor_choose_icon, R.drawable.ic_edit,
+                () -> showMacroIconPicker(macro, draftIconKey, iconPreview));
+        iconCell.addView(chooseIcon, new LinearLayout.LayoutParams(-2, -1));
+        Button defaultIcon = LibraryPageUi.action(this, uiString(R.string.macro_editor_use_default), () -> {
+            draftIconKey[0] = null;
+            updateMacroIconPreview(iconPreview, macro, null);
+        });
+        iconCell.addView(defaultIcon, new LinearLayout.LayoutParams(-2, -1));
+        settings.addView(LibraryPageUi.divider(this));
 
-        captureRow.addView(editorButton(getString(R.string.macro_editor_capture_tap),
-                () -> startCapture(draftSteps, stepsList, CoordinateCaptureActivity.MODE_TAP)));
-        captureRow.addView(editorButton(getString(R.string.macro_editor_capture_hold),
-                () -> startCapture(draftSteps, stepsList, CoordinateCaptureActivity.MODE_HOLD)));
-        captureRow.addView(editorButton(getString(R.string.macro_editor_capture_swipe),
-                () -> startCapture(draftSteps, stepsList, CoordinateCaptureActivity.MODE_SWIPE)));
+        LinearLayout repeatRow = macroEditorSettingsRow(settings);
+        LinearLayout roleCell = macroEditorSettingsCell(repeatRow, false);
+        roleCell.addView(macroEditorSettingLabel(R.string.macro_editor_emphasis),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        addMacroRoleChoices(roleCell, draftRole);
+        LinearLayout repeatCell = macroEditorSettingsCell(repeatRow, true);
+        MacroRepeatOptions repeat = new MacroRepeatOptions(this, macro.loopMaxSeconds,
+                this::styleDarkEditText);
+        repeatCell.addView(repeat.toggle(), new LinearLayout.LayoutParams(-1, -2));
+        settings.addView(LibraryPageUi.divider(this));
+        settings.addView(repeat, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout waitRow = new LinearLayout(this);
-        waitRow.setOrientation(LinearLayout.HORIZONTAL);
-        stepsPanel.addView(waitRow, new LinearLayout.LayoutParams(-1, dp(46)));
-
-        EditText waitInput = new EditText(this);
-        waitInput.setSingleLine(true);
-        waitInput.setText("80");
-        waitInput.setTextSize(13);
-        waitInput.setGravity(Gravity.CENTER);
-        styleDarkEditText(waitInput);
-        waitRow.addView(waitInput, new LinearLayout.LayoutParams(0, -1, 1));
-        waitRow.addView(editorButton(getString(R.string.macro_editor_add_wait),
-                () -> addWaitStep(draftSteps, stepsList, waitInput)));
-        waitRow.addView(editorButton(getString(R.string.macro_editor_clear), () -> {
-            draftSteps.clear();
-            renderStepList(draftSteps, stepsList);
-        }));
-
-        int helpText = shouldProtectThorMappingFromControllerMacros()
-                ? R.string.macro_editor_help_enhanced_touch
-                : (isEnhancedTouchModeActive()
-                        ? R.string.macro_editor_help_enhanced_touch_controller_enabled
-                        : R.string.macro_editor_help);
-        TextView help = text(getString(helpText),
-                HeimdallUi.TYPE_META, MUTED, false);
-        stepsPanel.addView(help, new LinearLayout.LayoutParams(-1, dp(32)));
+        if (isEnhancedTouchModeActive()) {
+            int helpText = shouldProtectThorMappingFromControllerMacros()
+                    ? R.string.macro_editor_help_enhanced_touch
+                    : R.string.macro_editor_help_enhanced_touch_controller_enabled;
+            TextView help = text(uiString(helpText), HeimdallUi.TYPE_META, MUTED, false);
+            help.setPadding(0, dp(7), 0, dp(7));
+            body.addView(help);
+        }
 
         final PanelOverlay[] overlayHolder = new PanelOverlay[1];
-        View footerDivider = new View(this);
-        footerDivider.setBackgroundColor(HeimdallUi.componentColors(this).structuralDivider);
-        editorShell.addView(footerDivider, new LinearLayout.LayoutParams(-1, dp(1)));
-
+        editorShell.addView(footer, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout actionRow = new LinearLayout(this);
-        actionRow.setOrientation(LinearLayout.HORIZONTAL);
         actionRow.setGravity(Gravity.CENTER_VERTICAL);
-        actionRow.setPadding(dp(12), dp(4), dp(12), dp(4));
-        editorShell.addView(actionRow, new LinearLayout.LayoutParams(-1, dp(62)));
+        actionRow.setPaddingRelative(dp(12), dp(3), dp(12), dp(3));
+        footer.addView(actionRow, new LinearLayout.LayoutParams(-1, dp(48)));
 
-        Button cancelButton = editorButton(getString(R.string.common_cancel), () -> {
-            if (overlayHolder[0] != null) {
-                dismissPanelAnimated(overlayHolder[0]);
-            }
+        Button clearSteps = LibraryPageUi.action(this, uiString(R.string.macro_editor_clear_steps), () -> {
+            draftSteps.clear();
+            renderStepList(draftSteps, stepsList);
         });
-        actionRow.addView(cancelButton);
+        clearSteps.setTextColor(HeimdallUi.mutedTextColor(this));
+        actionRow.addView(clearSteps, new LinearLayout.LayoutParams(-2, -1));
+        actionRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
 
-        Button saveButton = editorButton(getString(R.string.common_save), () -> {
+        Button cancelButton = LibraryPageUi.action(this, uiString(R.string.common_cancel), () -> {
+            if (overlayHolder[0] != null) dismissPanelAnimated(overlayHolder[0]);
+        });
+        actionRow.addView(cancelButton, new LinearLayout.LayoutParams(dp(68), -1));
+
+        Button saveButton = editorButton(uiString(R.string.common_save), () -> {
+            int loopSeconds;
+            try {
+                loopSeconds = repeat.durationSeconds();
+            } catch (NumberFormatException invalidDuration) {
+                showErrorAction(uiString(R.string.macro_loop_invalid_duration));
+                return;
+            }
             String label = labelInput.getText().toString().trim();
             macro.label = label.length() == 0 ? "Macro" : label;
             macro.role = Macro.normalizeRole(draftRole[0]);
             macro.highlighted = Macro.ROLE_PRIMARY.equals(macro.role);
             macro.iconKey = draftIconKey[0] == null || draftIconKey[0].trim().length() == 0
                     ? null : draftIconKey[0].trim();
-            macro.loopMaxSeconds = Macro.normalizeLoopSeconds(draftLoopSeconds[0]);
+            macro.loopMaxSeconds = loopSeconds;
             macro.steps.clear();
             macro.steps.addAll(draftSteps);
             if (macro.steps.isEmpty()) {
@@ -15120,21 +15977,21 @@ public class AssistantActivity extends Activity {
             }
             ProfileStore.saveProfiles(this, profiles);
             renderSelectedProfile();
-            showAction(getString(R.string.macro_saved, macro.label));
-            if (overlayHolder[0] != null) {
-                dismissPanelAnimated(overlayHolder[0]);
-            }
+            showAction(uiString(R.string.macro_saved, macro.label));
+            if (overlayHolder[0] != null) dismissPanelAnimated(overlayHolder[0]);
         });
         HeimdallUi.applyPrimaryActionButton(this, saveButton);
-        actionRow.addView(saveButton);
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(dp(74), -1);
+        saveParams.setMarginStart(dp(6));
+        actionRow.addView(saveButton, saveParams);
 
         activeDraftSteps = draftSteps;
         activeStepsList = stepsList;
         activeEditingMacro = macro;
         captureInProgress = false;
 
-        FrameLayout.LayoutParams editorParams = new FrameLayout.LayoutParams(-1, -1);
-        editorParams.setMargins(dp(8), dp(8), dp(8), dp(8));
+        FrameLayout.LayoutParams editorParams = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
+        editorParams.setMargins(dp(27), dp(8), dp(27), dp(8));
         overlayHolder[0] = showPanelOverlay(editorShell, editorParams, () -> {
             activeStepsList = null;
             if (!captureInProgress) {
@@ -15142,6 +15999,115 @@ public class AssistantActivity extends Activity {
                 activeEditingMacro = null;
             }
         });
+    }
+
+    private LinearLayout createMacroStepTools(List<MacroStep> draftSteps, LinearLayout stepsList) {
+        LinearLayout stepTools = new LinearLayout(this);
+        stepTools.setOrientation(LinearLayout.VERTICAL);
+        stepTools.setVisibility(View.GONE);
+        LinearLayout captureRow = new LinearLayout(this);
+        captureRow.setOrientation(LinearLayout.HORIZONTAL);
+        stepTools.addView(captureRow, new LinearLayout.LayoutParams(-1, dp(44)));
+        captureRow.addView(LibraryPageUi.action(this, uiString(R.string.macro_editor_capture_tap), () -> {
+            stepTools.setVisibility(View.GONE);
+            startCapture(draftSteps, stepsList, CoordinateCaptureActivity.MODE_TAP);
+        }), new LinearLayout.LayoutParams(0, -1, 1));
+        captureRow.addView(LibraryPageUi.action(this, uiString(R.string.macro_editor_capture_hold), () -> {
+            stepTools.setVisibility(View.GONE);
+            startCapture(draftSteps, stepsList, CoordinateCaptureActivity.MODE_HOLD);
+        }), new LinearLayout.LayoutParams(0, -1, 1));
+        captureRow.addView(LibraryPageUi.action(this, uiString(R.string.macro_editor_capture_swipe), () -> {
+            stepTools.setVisibility(View.GONE);
+            startCapture(draftSteps, stepsList, CoordinateCaptureActivity.MODE_SWIPE);
+        }), new LinearLayout.LayoutParams(0, -1, 1));
+
+        LinearLayout otherSteps = new LinearLayout(this);
+        otherSteps.setOrientation(LinearLayout.HORIZONTAL);
+        otherSteps.setGravity(Gravity.CENTER_VERTICAL);
+        stepTools.addView(otherSteps, new LinearLayout.LayoutParams(-1, dp(48)));
+        otherSteps.addView(LibraryPageUi.action(this,
+                uiString(R.string.macro_editor_compose_controller), () -> {
+                    stepTools.setVisibility(View.GONE);
+                    showGamepadSequenceEditor(draftSteps, stepsList, -1);
+                }), new LinearLayout.LayoutParams(0, -1, 1));
+        EditText waitInput = new EditText(this);
+        waitInput.setSingleLine(true);
+        waitInput.setText("80");
+        waitInput.setTextSize(HeimdallUi.TYPE_BODY);
+        waitInput.setGravity(Gravity.CENTER);
+        waitInput.setContentDescription(uiString(R.string.macro_editor_wait_millis));
+        styleDarkEditText(waitInput);
+        otherSteps.addView(waitInput, new LinearLayout.LayoutParams(dp(74), dp(42)));
+        TextView waitUnit = text("ms", HeimdallUi.TYPE_META, MUTED, false);
+        waitUnit.setPadding(dp(5), 0, dp(5), 0);
+        otherSteps.addView(waitUnit, new LinearLayout.LayoutParams(-2, -2));
+        otherSteps.addView(LibraryPageUi.action(this, uiString(R.string.macro_editor_add_wait),
+                () -> runAfterTextInputFocusRelease(() -> {
+                    addWaitStep(draftSteps, stepsList, waitInput);
+                    stepTools.setVisibility(View.GONE);
+                    View lastStep = stepsList.getChildAt(stepsList.getChildCount() - 1);
+                    if (lastStep != null) lastStep.post(() ->
+                            requestMacroEditorReveal(lastStep, lastStep.getHeight()));
+                })), new LinearLayout.LayoutParams(-2, -1));
+        stepTools.addView(LibraryPageUi.divider(this));
+
+        return stepTools;
+    }
+
+    private void requestMacroEditorReveal(View target, int height) {
+        target.requestRectangleOnScreen(
+                new Rect(0, 0, target.getWidth(), Math.min(height, target.getHeight())), true);
+    }
+
+    private LinearLayout macroEditorSettingsRow(LinearLayout parent) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        parent.addView(row, new LinearLayout.LayoutParams(-1, dp(46)));
+        return row;
+    }
+
+    private LinearLayout macroEditorSettingsCell(LinearLayout row, boolean trailing) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1,
+                trailing ? 1f : 1.2f);
+        if (trailing) params.setMarginStart(dp(14));
+        row.addView(cell, params);
+        return cell;
+    }
+
+    private TextView macroEditorSettingLabel(int label) {
+        return text(uiString(label), HeimdallUi.TYPE_META, MUTED, false);
+    }
+
+    private void addMacroRoleChoices(LinearLayout row, String[] draftRole) {
+        String[] roles = {Macro.ROLE_PRIMARY, Macro.ROLE_SECONDARY, Macro.ROLE_UTILITY};
+        int[] labels = {R.string.macro_role_short_high, R.string.macro_role_short_medium,
+                R.string.macro_role_short_low};
+        Button[] buttons = new Button[roles.length];
+        for (int i = 0; i < roles.length; i++) {
+            String role = roles[i];
+            Button choice = LibraryPageUi.action(this, uiString(labels[i]), () -> {
+                draftRole[0] = role;
+                for (int j = 0; j < buttons.length; j++) {
+                    LibraryPageUi.styleTab(buttons[j], roles[j].equals(role));
+                }
+            });
+            choice.setTextSize(HeimdallUi.TYPE_BUTTON_COMPACT);
+            choice.setSingleLine(true);
+            choice.setPadding(dp(4), 0, dp(4), 0);
+            LibraryPageUi.styleTab(choice, role.equals(draftRole[0]));
+            buttons[i] = choice;
+            row.addView(choice, new LinearLayout.LayoutParams(-2, -1));
+        }
+    }
+
+    private Button macroEditorAction(int label, int icon, Runnable action) {
+        Button button = LibraryPageUi.action(this, uiString(label), action);
+        button.setPaddingRelative(dp(8), 0, dp(12), 0);
+        button.setCompoundDrawablePadding(dp(7));
+        setLeftIcon(button, icon, HeimdallUi.textColor(this), dp(16));
+        return button;
     }
 
     private void styleDarkEditText(EditText input) {
@@ -15247,7 +16213,7 @@ public class AssistantActivity extends Activity {
             }
             return null;
         }
-        FrameLayout scrim = new FrameLayout(this);
+        TextInputViewport scrim = new TextInputViewport(this);
         scrim.setClickable(true);
         scrim.setFocusable(false);
         scrim.setBackgroundColor(HeimdallUi.componentColors(this).overlayScrim);
@@ -15264,6 +16230,27 @@ public class AssistantActivity extends Activity {
         overlayHost.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
         animatePanelOverlayIn(overlay);
         return overlay;
+    }
+
+    private void requestPanelTextInput(PanelOverlay overlay, EditText input) {
+        if (overlay == null) {
+            return;
+        }
+        ViewTreeObserver observer = overlay.panel.getViewTreeObserver();
+        observer.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                if (observer.isAlive()) {
+                    observer.removeOnPreDrawListener(this);
+                }
+                if (input.isShown() && !closingAnimatedPanels.contains(overlay.panel)
+                        && !panelOverlays.isEmpty()
+                        && panelOverlays.get(panelOverlays.size() - 1) == overlay) {
+                    requestTextInputFocus(input);
+                }
+                return true;
+            }
+        });
     }
 
     private void animatePanelOverlayIn(PanelOverlay overlay) {
@@ -15427,12 +16414,12 @@ public class AssistantActivity extends Activity {
                 ? HeimdallUi.cncRaised(this, 12, false, false)
                 : HeimdallUi.glassSurface(this, ThemeGlassColors.PICKER, 12, 1));
 
-        TextView title = text(getString(R.string.macro_icon_picker_title),
+        TextView title = text(uiString(R.string.macro_icon_picker_title),
                 HeimdallUi.TYPE_PAGE_TITLE, TEXT, true);
         pickerShell.addView(title, new LinearLayout.LayoutParams(-1, dp(42)));
 
         final PanelOverlay[] overlayHolder = new PanelOverlay[1];
-        Button importButton = editorButton(getString(R.string.macro_icon_import), () -> {
+        Button importButton = editorButton(uiString(R.string.macro_icon_import), () -> {
             if (overlayHolder[0] != null) {
                 dismissPanelAnimated(overlayHolder[0],
                         () -> chooseMacroIconFile(macro, draftIconKey, iconPreview));
@@ -15458,7 +16445,7 @@ public class AssistantActivity extends Activity {
         panel.setPadding(0, 0, 0, dp(8));
         scroll.addView(panel, new ScrollView.LayoutParams(-1, -2));
 
-        TextView builtInLabel = text(getString(R.string.macro_icon_builtin),
+        TextView builtInLabel = text(uiString(R.string.macro_icon_builtin),
                 HeimdallUi.TYPE_LABEL, MUTED, true);
         panel.addView(builtInLabel, new LinearLayout.LayoutParams(-1, dp(24)));
 
@@ -15467,13 +16454,13 @@ public class AssistantActivity extends Activity {
         panel.addView(builtInList, new LinearLayout.LayoutParams(-1, -2));
 
         if (builtInOptions.isEmpty() && customOptions.isEmpty()) {
-            TextView empty = text(getString(R.string.macro_icon_empty), 12, MUTED, false);
+            TextView empty = text(uiString(R.string.macro_icon_empty), 12, MUTED, false);
             panel.addView(empty, new LinearLayout.LayoutParams(-1, dp(48)));
         }
 
         LinearLayout customList = null;
         if (!customOptions.isEmpty()) {
-        TextView customLabel = text(getString(R.string.macro_icon_custom),
+        TextView customLabel = text(uiString(R.string.macro_icon_custom),
                 HeimdallUi.TYPE_LABEL, MUTED, true);
             LinearLayout.LayoutParams customLabelParams = new LinearLayout.LayoutParams(-1, dp(28));
             customLabelParams.setMargins(0, dp(8), 0, 0);
@@ -15498,7 +16485,7 @@ public class AssistantActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(0, dp(4), 0, 0);
         pickerShell.addView(actions, new LinearLayout.LayoutParams(-1, dp(58)));
-        actions.addView(editorButton(getString(R.string.common_close), () -> {
+        actions.addView(editorButton(uiString(R.string.common_close), () -> {
             if (overlayHolder[0] != null) {
                 dismissPanelAnimated(overlayHolder[0]);
             }
@@ -15531,7 +16518,7 @@ public class AssistantActivity extends Activity {
             pendingMacroIconMacro = null;
             pendingMacroIconKey = null;
             pendingMacroIconPreview = null;
-            showErrorAction(getString(R.string.error_open_image_picker));
+            showErrorAction(uiString(R.string.error_open_image_picker));
         }
     }
 
@@ -15626,7 +16613,7 @@ public class AssistantActivity extends Activity {
         if (deleteAction != null) {
             Button delete = new Button(this);
             delete.setAllCaps(false);
-            delete.setText(getString(R.string.common_delete));
+            delete.setText(uiString(R.string.common_delete));
             delete.setTextSize(11);
             delete.setTextColor(HeimdallUi.semanticColor(this, HeimdallUi.SEMANTIC_ERROR));
             delete.setGravity(Gravity.CENTER);
@@ -15636,7 +16623,7 @@ public class AssistantActivity extends Activity {
             delete.setBackground(HeimdallUi.isFreyaFamily(this)
                     ? HeimdallUi.cncMenuControl(this, 8, false, false)
                     : rounded(DANGER_BG, DANGER, 8));
-            delete.setContentDescription(getString(
+            delete.setContentDescription(uiString(
                     R.string.macro_icon_delete_accessibility, option.displayName));
             delete.setOnClickListener(view -> deleteAction.run());
             LinearLayout.LayoutParams deleteParams = new LinearLayout.LayoutParams(
@@ -15675,18 +16662,18 @@ public class AssistantActivity extends Activity {
             usageCount++;
         }
         if (usageCount > 0) {
-            showErrorAction(getResources().getQuantityString(
+            showErrorAction(uiQuantity(
                     R.plurals.macro_icon_in_use, usageCount, usageCount));
             return;
         }
-        showSettingsDecisionPanel(getString(R.string.macro_icon_delete_title),
-                getString(R.string.macro_icon_delete_message, option.displayName),
-                null, null, getString(R.string.common_delete), () -> {
+        showSettingsDecisionPanel(uiString(R.string.macro_icon_delete_title),
+                uiString(R.string.macro_icon_delete_message, option.displayName),
+                null, null, uiString(R.string.common_delete), () -> {
                     if (!MacroIconRepository.deleteUserIcon(this, option.key)) {
-                        showErrorAction(getString(R.string.error_macro_icon_delete));
+                        showErrorAction(uiString(R.string.error_macro_icon_delete));
                         return;
                     }
-                    showAction(getString(R.string.action_macro_icon_deleted));
+                    showAction(uiString(R.string.action_macro_icon_deleted));
                     Runnable reopen = () -> showMacroIconPicker(
                             macro, draftIconKey, iconPreview);
                     if (pickerOverlay != null) {
@@ -15742,11 +16729,11 @@ public class AssistantActivity extends Activity {
         if (targetDisplay != null) {
             ActivityOptions options = ActivityOptions.makeBasic();
             options.setLaunchDisplayId(targetDisplay.getDisplayId());
-            showAction(getString(R.string.capture_upper_display,
+            showAction(uiString(R.string.capture_upper_display,
                     targetDisplay.getDisplayId()));
             startActivity(intent, options.toBundle());
         } else {
-            showAction(getString(R.string.capture_current_display_fallback));
+            showAction(uiString(R.string.capture_current_display_fallback));
             startActivity(intent);
         }
     }
@@ -15860,10 +16847,10 @@ public class AssistantActivity extends Activity {
         header.setPadding(dp(18), 0, dp(18), 0);
         shell.addView(header, new LinearLayout.LayoutParams(-1, dp(66)));
 
-        TextView headerTitle = text(getString(R.string.gamepad_record_title),
+        TextView headerTitle = text(uiString(R.string.gamepad_record_title),
                 HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true);
         header.addView(headerTitle, new LinearLayout.LayoutParams(-1, dp(32)));
-        TextView headerSubtitle = text(getString(R.string.gamepad_record_prepare),
+        TextView headerSubtitle = text(uiString(R.string.gamepad_record_prepare),
                 11, MUTED, false);
         header.addView(headerSubtitle, new LinearLayout.LayoutParams(-1, dp(22)));
 
@@ -15907,7 +16894,7 @@ public class AssistantActivity extends Activity {
             LinearLayout stepsList, int replaceIndex) {
         NativeGamepadPath.Device device = NativeGamepadPath.resolveDevice();
         if (device == null) {
-            showErrorAction(getString(R.string.gamepad_compose_no_controller));
+            showErrorAction(uiString(R.string.gamepad_compose_no_controller));
             return;
         }
 
@@ -15922,10 +16909,10 @@ public class AssistantActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(18), 0, dp(18), 0);
         shell.addView(header, new LinearLayout.LayoutParams(-1, dp(58)));
-        header.addView(text(getString(R.string.gamepad_compose_title),
+        header.addView(text(uiString(R.string.gamepad_compose_title),
                 HeimdallUi.TYPE_EDITOR_TITLE, TEXT, true),
                 new LinearLayout.LayoutParams(-1, dp(30)));
-        header.addView(text(getString(R.string.gamepad_compose_subtitle),
+        header.addView(text(uiString(R.string.gamepad_compose_subtitle),
                 10, MUTED, false), new LinearLayout.LayoutParams(-1, dp(20)));
 
         View headerDivider = new View(this);
@@ -15935,7 +16922,7 @@ public class AssistantActivity extends Activity {
         GamepadSequenceComposer.EditableSequence restoredSequence = null;
         if (replaceIndex >= 0) {
             if (replaceIndex >= draftSteps.size()) {
-                showErrorAction(getString(R.string.gamepad_recompose_unavailable));
+                showErrorAction(uiString(R.string.gamepad_recompose_unavailable));
                 return;
             }
             MacroStep existingStep = draftSteps.get(replaceIndex);
@@ -15943,13 +16930,14 @@ public class AssistantActivity extends Activity {
                 restoredSequence = GamepadSequenceComposer.parseEditable(existingStep.value);
             }
             if (restoredSequence == null) {
-                showErrorAction(getString(R.string.gamepad_recompose_unavailable));
+                showErrorAction(uiString(R.string.gamepad_recompose_unavailable));
                 return;
             }
         }
         GamepadSequenceEditorView editor = new GamepadSequenceEditorView(
                 this, device, restoredSequence);
-        editor.bindTextInputs(this::bindTapToEditTextInputFocus);
+        // Numeric fields acquire the lease before EditText handles ACTION_DOWN.
+        editor.bindTextInputs(this::bindTextInputFocus);
         shell.addView(editor, new LinearLayout.LayoutParams(-1, 0, 1));
 
         View footerDivider = new View(this);
@@ -15963,15 +16951,15 @@ public class AssistantActivity extends Activity {
 
         final PanelOverlay[] holder = new PanelOverlay[1];
         final boolean[] testing = {false};
-        Button cancel = editorButton(getString(R.string.common_cancel), () -> {
+        Button cancel = editorButton(uiString(R.string.common_cancel), () -> {
             if (holder[0] != null) {
                 dismissPanelAnimated(holder[0]);
             }
         });
         actions.addView(cancel);
 
-        Button test = editorButton(getString(R.string.gamepad_test), () -> {});
-        Button commit = editorButton(getString(replaceIndex >= 0
+        Button test = editorButton(uiString(R.string.gamepad_test), () -> {});
+        Button commit = editorButton(uiString(replaceIndex >= 0
                 ? R.string.gamepad_replace_step : R.string.gamepad_add_to_macro), () -> {});
         HeimdallUi.applyPrimaryActionButton(this, commit);
         actions.addView(test);
@@ -15981,8 +16969,8 @@ public class AssistantActivity extends Activity {
         test.setEnabled(replayReady);
         test.setAlpha(replayReady ? 1f : 0.48f);
         if (!replayReady) {
-            editor.showStatus(getString(R.string.gamepad_compose_test_ready) + "\n"
-                    + getString(R.string.controller_enhancement_unavailable));
+            editor.showStatus(uiString(R.string.gamepad_compose_test_ready) + "\n"
+                    + uiString(R.string.controller_enhancement_unavailable));
         }
 
         test.setOnClickListener(v -> {
@@ -16000,7 +16988,7 @@ public class AssistantActivity extends Activity {
             }
             if (shouldProtectThorMappingFromControllerMacros()) {
                 editor.showStatus(R.string.gamepad_test_enhanced_touch_blocked);
-                showErrorAction(getString(R.string.macro_enhanced_touch_controller_blocked));
+                showErrorAction(uiString(R.string.macro_enhanced_touch_controller_blocked));
                 return;
             }
             testing[0] = true;
@@ -16058,7 +17046,7 @@ public class AssistantActivity extends Activity {
                 draftSteps.add(step);
             }
             renderStepList(draftSteps, stepsList);
-            showAction(getString(replaced ? R.string.gamepad_step_replaced
+            showAction(uiString(replaced ? R.string.gamepad_step_replaced
                     : R.string.gamepad_step_added, summary.title));
             if (holder[0] != null) {
                 dismissPanelAnimated(holder[0]);
@@ -16067,7 +17055,9 @@ public class AssistantActivity extends Activity {
 
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER);
         params.setMargins(dp(8), dp(8), dp(8), dp(8));
+        shell.setFocusableInTouchMode(true);
         holder[0] = showPanelOverlay(shell, params, () -> testing[0] = false);
+        shell.requestFocus();
     }
 
     private boolean gamepadReplayRouteReady(NativeGamepadPath.Device device) {
@@ -16091,8 +17081,8 @@ public class AssistantActivity extends Activity {
         session.sequence = null;
         session.testing = false;
         session.device = NativeGamepadPath.resolveDevice();
-        resetGamepadRecordingPanel(session, getString(R.string.gamepad_record_title),
-                getString(R.string.gamepad_record_prepare));
+        resetGamepadRecordingPanel(session, uiString(R.string.gamepad_record_title),
+                uiString(R.string.gamepad_record_prepare));
 
         boolean ready = gamepadCaptureRouteReady(session.device);
         String deviceName = session.device == null ? ""
@@ -16101,48 +17091,48 @@ public class AssistantActivity extends Activity {
         String body;
         int semantic;
         if (session.device == null) {
-            title = getString(R.string.gamepad_no_controller_title);
-            body = getString(R.string.gamepad_no_controller_body);
+            title = uiString(R.string.gamepad_no_controller_title);
+            body = uiString(R.string.gamepad_no_controller_body);
             semantic = HeimdallUi.SEMANTIC_WARNING;
         } else if (ThorDirectController.isReady(this)) {
-            title = getString(R.string.gamepad_direct_ready_title, deviceName);
-            body = getString(R.string.gamepad_record_ready_body);
+            title = uiString(R.string.gamepad_direct_ready_title, deviceName);
+            body = uiString(R.string.gamepad_record_ready_body);
             semantic = HeimdallUi.SEMANTIC_SUCCESS;
         } else if (InputBridge.advancedControlsEnabled(this)) {
             if (ready) {
-            title = getString(R.string.gamepad_enhancement_ready_title, deviceName);
-            body = getString(R.string.gamepad_record_ready_body);
+            title = uiString(R.string.gamepad_enhancement_ready_title, deviceName);
+            body = uiString(R.string.gamepad_record_ready_body);
                 semantic = HeimdallUi.SEMANTIC_SUCCESS;
             } else {
-            title = getString(R.string.gamepad_enhancement_not_ready_title);
-            body = getString(R.string.gamepad_enhancement_not_ready_body, deviceName);
+            title = uiString(R.string.gamepad_enhancement_not_ready_title);
+            body = uiString(R.string.gamepad_enhancement_not_ready_body, deviceName);
                 semantic = HeimdallUi.SEMANTIC_WARNING;
             }
         } else if (ready) {
-            title = getString(R.string.gamepad_direct_ready_title, deviceName);
-            body = getString(R.string.gamepad_record_ready_body);
+            title = uiString(R.string.gamepad_direct_ready_title, deviceName);
+            body = uiString(R.string.gamepad_record_ready_body);
             semantic = HeimdallUi.SEMANTIC_SUCCESS;
         } else {
-            title = getString(R.string.gamepad_channel_unavailable_title);
-            body = getString(R.string.gamepad_channel_unavailable_body, deviceName);
+            title = uiString(R.string.gamepad_channel_unavailable_title);
+            body = uiString(R.string.gamepad_channel_unavailable_body, deviceName);
             semantic = HeimdallUi.SEMANTIC_WARNING;
         }
         addGamepadStateCard(session.body, title, body, semantic);
 
-        TextView hint = text(getString(R.string.gamepad_record_hint),
+        TextView hint = text(uiString(R.string.gamepad_record_hint),
                 11, MUTED, false);
         hint.setGravity(Gravity.TOP | Gravity.LEFT);
         LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, -2);
         hintParams.setMargins(dp(2), dp(12), dp(2), 0);
         session.body.addView(hint, hintParams);
 
-        addGamepadPanelAction(session, getString(R.string.common_cancel), false,
+        addGamepadPanelAction(session, uiString(R.string.common_cancel), false,
                 () -> dismissGamepadRecordingPanel(session));
         if (ready) {
-            addGamepadPanelAction(session, getString(R.string.gamepad_start_recording), true,
+            addGamepadPanelAction(session, uiString(R.string.gamepad_start_recording), true,
                     () -> startGamepadRecording(session));
         } else {
-            addGamepadPanelAction(session, getString(R.string.gamepad_check_again), true,
+            addGamepadPanelAction(session, uiString(R.string.gamepad_check_again), true,
                     () -> renderGamepadRecordingPrepare(session));
         }
     }
@@ -16165,7 +17155,7 @@ public class AssistantActivity extends Activity {
             return;
         }
         if (session.testing) {
-            showAction(getString(R.string.gamepad_wait_for_test));
+            showAction(uiString(R.string.gamepad_wait_for_test));
             return;
         }
         session.device = NativeGamepadPath.resolveDevice();
@@ -16192,26 +17182,26 @@ public class AssistantActivity extends Activity {
     }
 
     private void renderGamepadRecordingActive(GamepadRecordingSession session) {
-        resetGamepadRecordingPanel(session, getString(R.string.gamepad_record_title),
-                getString(R.string.gamepad_recording_title));
+        resetGamepadRecordingPanel(session, uiString(R.string.gamepad_record_title),
+                uiString(R.string.gamepad_recording_title));
         LinearLayout card = addGamepadStateCard(session.body,
-                getString(R.string.gamepad_recording_title),
-                getString(R.string.gamepad_recording_body),
+                uiString(R.string.gamepad_recording_title),
+                uiString(R.string.gamepad_recording_body),
                 HeimdallUi.SEMANTIC_RECORDING);
-        TextView countdown = text(getString(R.string.gamepad_recording_countdown, 4f),
+        TextView countdown = text(uiString(R.string.gamepad_recording_countdown, 4f),
                 24, TEXT, true);
         countdown.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
         LinearLayout.LayoutParams countdownParams = new LinearLayout.LayoutParams(-1, dp(48));
         countdownParams.setMargins(0, dp(4), 0, 0);
         card.addView(countdown, countdownParams);
 
-        TextView hint = text(getString(R.string.gamepad_recording_hint),
+        TextView hint = text(uiString(R.string.gamepad_recording_hint),
                 11, MUTED, false);
         LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, -2);
         hintParams.setMargins(dp(2), dp(12), dp(2), 0);
         session.body.addView(hint, hintParams);
 
-        addGamepadPanelAction(session, getString(R.string.gamepad_cancel_recording), false,
+        addGamepadPanelAction(session, uiString(R.string.gamepad_cancel_recording), false,
                 () -> dismissGamepadRecordingPanel(session));
 
         session.ticker = new Runnable() {
@@ -16222,7 +17212,7 @@ public class AssistantActivity extends Activity {
                 }
                 long elapsed = SystemClock.elapsedRealtime() - session.startedAtMs;
                 long remaining = Math.max(0L, 4000L - elapsed);
-                countdown.setText(getString(R.string.gamepad_recording_countdown,
+                countdown.setText(uiString(R.string.gamepad_recording_countdown,
                         remaining / 1000f));
                 if (remaining > 0L) {
                     uiHandler.postDelayed(this, 100L);
@@ -16241,7 +17231,7 @@ public class AssistantActivity extends Activity {
                 GamepadSequencePolicy.inspect(sequence);
         if (inspection.hasUnreleasedSystemNavigationKey) {
             renderGamepadRecordingError(session,
-                    getString(R.string.native_controller_replay_missing_release));
+                    uiString(R.string.native_controller_replay_missing_release));
             return;
         }
         GamepadSequenceSummary summary = gamepadSummary(sequence);
@@ -16255,27 +17245,27 @@ public class AssistantActivity extends Activity {
 
     private String gamepadSystemNavigationLabel(int scanCode) {
         if (scanCode == GamepadSequencePolicy.KEY_BACK) {
-            return getString(R.string.gamepad_system_key_back);
+            return uiString(R.string.gamepad_system_key_back);
         }
         if (scanCode == GamepadSequencePolicy.KEY_RECENT_APPS
                 || scanCode == GamepadSequencePolicy.KEY_APPSELECT) {
-            return getString(R.string.gamepad_system_key_recents);
+            return uiString(R.string.gamepad_system_key_recents);
         }
-        return getString(R.string.gamepad_system_key_home);
+        return uiString(R.string.gamepad_system_key_home);
     }
 
     private void renderGamepadRecordingResult(GamepadRecordingSession session,
             GamepadSequenceSummary summary) {
-        resetGamepadRecordingPanel(session, getString(R.string.gamepad_record_complete),
-                getString(R.string.gamepad_confirm_recording));
+        resetGamepadRecordingPanel(session, uiString(R.string.gamepad_record_complete),
+                uiString(R.string.gamepad_confirm_recording));
         LinearLayout resultCard = addGamepadStateCard(session.body,
                 summary.title, summary.subtitle, HeimdallUi.SEMANTIC_SUCCESS);
         resultCard.setPadding(dp(16), dp(14), dp(16), dp(14));
 
         if (summary.hitEventLimit) {
             addGamepadStateCard(session.body,
-                    getString(R.string.gamepad_many_inputs_title),
-                    getString(R.string.gamepad_many_inputs_body),
+                    uiString(R.string.gamepad_many_inputs_title),
+                    uiString(R.string.gamepad_many_inputs_body),
                     HeimdallUi.SEMANTIC_WARNING);
         }
 
@@ -16283,29 +17273,29 @@ public class AssistantActivity extends Activity {
                 GamepadSequencePolicy.inspect(session.sequence);
         if (inspection.containsSystemNavigationKey()) {
             addGamepadStateCard(session.body,
-                    getString(R.string.gamepad_system_navigation_warning_title),
-                    getString(R.string.gamepad_system_navigation_warning_body,
+                    uiString(R.string.gamepad_system_navigation_warning_title),
+                    uiString(R.string.gamepad_system_navigation_warning_body,
                             gamepadSystemNavigationLabel(
                                     inspection.systemNavigationScanCode)),
                     HeimdallUi.SEMANTIC_WARNING);
         }
 
-        TextView testStatus = text(getString(R.string.gamepad_test_before_add),
+        TextView testStatus = text(uiString(R.string.gamepad_test_before_add),
                 11, MUTED, false);
         LinearLayout.LayoutParams testParams = new LinearLayout.LayoutParams(-1, -2);
         testParams.setMargins(dp(2), dp(10), dp(2), 0);
         session.body.addView(testStatus, testParams);
 
-        addGamepadPanelAction(session, getString(R.string.common_cancel), false,
+        addGamepadPanelAction(session, uiString(R.string.common_cancel), false,
                 () -> dismissGamepadRecordingPanel(session));
         session.resultRetakeButton = addGamepadPanelAction(session,
-                getString(R.string.gamepad_rerecord), false,
+                uiString(R.string.gamepad_rerecord), false,
                 () -> startGamepadRecording(session));
         session.resultTestButton = addGamepadPanelAction(session,
-                getString(R.string.gamepad_test), false,
+                uiString(R.string.gamepad_test), false,
                 () -> testGamepadSequence(session, testStatus));
         session.resultCommitButton = addGamepadPanelAction(session,
-                getString(session.replaceIndex >= 0 ? R.string.gamepad_replace_step
+                uiString(session.replaceIndex >= 0 ? R.string.gamepad_replace_step
                         : R.string.gamepad_add_to_macro),
                 true, () -> addRecordedGamepadStep(session, summary));
     }
@@ -16314,38 +17304,38 @@ public class AssistantActivity extends Activity {
         boolean noEvents = detail == null || detail.trim().length() == 0
                 || "NO_EVENTS".equals(detail.trim());
         resetGamepadRecordingPanel(session,
-                getString(noEvents ? R.string.gamepad_no_input_title
+                uiString(noEvents ? R.string.gamepad_no_input_title
                         : R.string.gamepad_record_failed_title),
-                getString(R.string.gamepad_retry_subtitle));
-        String title = noEvents ? getString(R.string.gamepad_no_input_title)
+                uiString(R.string.gamepad_retry_subtitle));
+        String title = noEvents ? uiString(R.string.gamepad_no_input_title)
                 : friendlyGamepadCaptureErrorTitle(detail);
         String body = noEvents
-                ? getString(R.string.gamepad_no_input_body)
-                : getString(R.string.gamepad_record_failed_body);
+                ? uiString(R.string.gamepad_no_input_body)
+                : uiString(R.string.gamepad_record_failed_body);
         addGamepadStateCard(session.body, title, body,
                 noEvents ? HeimdallUi.SEMANTIC_WARNING : HeimdallUi.SEMANTIC_ERROR);
         if (!noEvents) {
             addGamepadTechnicalDetails(session.body, detail);
         }
-        addGamepadPanelAction(session, getString(R.string.common_cancel), false,
+        addGamepadPanelAction(session, uiString(R.string.common_cancel), false,
                 () -> dismissGamepadRecordingPanel(session));
-        addGamepadPanelAction(session, getString(R.string.gamepad_rerecord), true,
+        addGamepadPanelAction(session, uiString(R.string.gamepad_rerecord), true,
                 () -> startGamepadRecording(session));
     }
 
     private String friendlyGamepadCaptureErrorTitle(String detail) {
         String lower = detail == null ? "" : detail.toLowerCase(Locale.US);
         if (lower.contains("shizuku") || lower.contains("user service")) {
-            return getString(R.string.gamepad_error_connection_lost);
+            return uiString(R.string.gamepad_error_connection_lost);
         }
         if (lower.contains("not found") || lower.contains("\u672a\u627e\u5230")) {
-            return getString(R.string.gamepad_error_no_controller);
+            return uiString(R.string.gamepad_error_no_controller);
         }
         if (lower.contains("permission") || lower.contains("\u6743\u9650")
                 || lower.contains("not readable") || lower.contains("\u4e0d\u53ef\u8bfb")) {
-            return getString(R.string.gamepad_error_channel_unavailable);
+            return uiString(R.string.gamepad_error_channel_unavailable);
         }
-        return getString(R.string.gamepad_error_generic);
+        return uiString(R.string.gamepad_error_generic);
     }
 
     private void resetGamepadRecordingPanel(GamepadRecordingSession session,
@@ -16392,7 +17382,7 @@ public class AssistantActivity extends Activity {
         detailView.setTextIsSelectable(true);
         detailView.setPadding(dp(10), dp(8), dp(10), dp(8));
         detailView.setBackground(HeimdallUi.fieldPanel(this, 8));
-        TextView toggle = text(getString(R.string.gamepad_view_technical_details),
+        TextView toggle = text(uiString(R.string.gamepad_view_technical_details),
                 11, MUTED, true);
         toggle.setClickable(true);
         toggle.setFocusable(true);
@@ -16426,14 +17416,14 @@ public class AssistantActivity extends Activity {
         }
         if (shouldProtectThorMappingFromControllerMacros()) {
             status.setTextColor(HeimdallUi.COLOR_DANGER);
-            status.setText(R.string.gamepad_test_enhanced_touch_blocked);
-            showErrorAction(getString(R.string.macro_enhanced_touch_controller_blocked));
+            UiText.setText(status, R.string.gamepad_test_enhanced_touch_blocked);
+            showErrorAction(uiString(R.string.macro_enhanced_touch_controller_blocked));
             return;
         }
         session.testing = true;
         setGamepadResultActionsEnabled(session, false);
         status.setTextColor(MUTED);
-        status.setText(R.string.gamepad_testing_replay);
+        UiText.setText(status, R.string.gamepad_testing_replay);
         new Thread(() -> {
             String result;
             try {
@@ -16452,10 +17442,10 @@ public class AssistantActivity extends Activity {
                 setGamepadResultActionsEnabled(session, true);
                 if (nativeGamepadReplaySucceeded(finalResult)) {
                     status.setTextColor(HeimdallUi.COLOR_SUCCESS);
-                    status.setText(R.string.gamepad_test_complete);
+                    UiText.setText(status, R.string.gamepad_test_complete);
                 } else {
                     status.setTextColor(HeimdallUi.COLOR_DANGER);
-                    status.setText(R.string.gamepad_test_failed);
+                    UiText.setText(status, R.string.gamepad_test_failed);
                 }
             });
         }, "gamepad-sequence-preview").start();
@@ -16491,7 +17481,7 @@ public class AssistantActivity extends Activity {
             session.draftSteps.add(step);
         }
         renderStepList(session.draftSteps, session.stepsList);
-        showAction(getString(replaced ? R.string.gamepad_step_replaced
+        showAction(uiString(replaced ? R.string.gamepad_step_replaced
                 : R.string.gamepad_step_added, summary.title));
         dismissGamepadRecordingPanel(session);
     }
@@ -16543,12 +17533,14 @@ public class AssistantActivity extends Activity {
         updateStepListHeight(steps, stepsList);
         stepsList.removeAllViews();
         if (steps.isEmpty()) {
-            TextView empty = text(getString(R.string.macro_steps_empty), 13, MUTED, false);
+            TextView empty = text(uiString(R.string.macro_steps_empty), 13, MUTED, false);
             empty.setGravity(Gravity.CENTER);
             stepsList.addView(empty, new LinearLayout.LayoutParams(-1, dp(44)));
             return;
         }
+        boolean flatEditor = Boolean.TRUE.equals(stepsList.getTag());
         for (int i = 0; i < steps.size(); i++) {
+            if (flatEditor && i > 0) stepsList.addView(LibraryPageUi.divider(this));
             final int index = i;
             MacroStep step = steps.get(i);
             if (MacroStep.TYPE_GAMEPAD.equals(step.type)
@@ -16559,22 +17551,27 @@ public class AssistantActivity extends Activity {
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(4), dp(3), 0, dp(3));
 
-                LinearLayout labels = new LinearLayout(this);
-                labels.setOrientation(LinearLayout.VERTICAL);
-                labels.setGravity(Gravity.CENTER_VERTICAL);
-                labels.setPadding(0, 0, dp(6), 0);
-                row.addView(labels, new LinearLayout.LayoutParams(0, -1, 1));
+                if (flatEditor) {
+                    addMacroEditorStepText(row, index, uiString(R.string.macro_editor_controller_step),
+                            summary.title + "  \u00b7  " + summary.subtitle);
+                } else {
+                    LinearLayout labels = new LinearLayout(this);
+                    labels.setOrientation(LinearLayout.VERTICAL);
+                    labels.setGravity(Gravity.CENTER_VERTICAL);
+                    labels.setPadding(0, 0, dp(6), 0);
+                    row.addView(labels, new LinearLayout.LayoutParams(0, -1, 1));
 
-                TextView title = text((i + 1) + ". " + summary.title, 13, TEXT, true);
-                title.setMaxLines(2);
-                title.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-                labels.addView(title, new LinearLayout.LayoutParams(-1, dp(36)));
-                TextView subtitle = text(summary.subtitle, 10, MUTED, false);
-                subtitle.setMaxLines(2);
-                labels.addView(subtitle, new LinearLayout.LayoutParams(-1, dp(36)));
+                    TextView title = text((i + 1) + ". " + summary.title, 13, TEXT, true);
+                    title.setMaxLines(2);
+                    title.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+                    labels.addView(title, new LinearLayout.LayoutParams(-1, dp(36)));
+                    TextView subtitle = text(summary.subtitle, 10, MUTED, false);
+                    subtitle.setMaxLines(2);
+                    labels.addView(subtitle, new LinearLayout.LayoutParams(-1, dp(36)));
+                }
 
                 boolean composed = GamepadSequenceComposer.parseEditable(step.value) != null;
-                String editDescription = getString(composed
+                String editDescription = uiString(composed
                         ? R.string.gamepad_recompose : R.string.gamepad_rerecord);
                 ImageButton edit = iconButton(composed
                                 ? R.drawable.ic_edit : R.drawable.ic_refresh,
@@ -16590,7 +17587,7 @@ public class AssistantActivity extends Activity {
                 editParams.setMargins(dp(2), 0, dp(2), 0);
                 row.addView(edit, editParams);
                 ImageButton delete = iconButton(R.drawable.ic_trash,
-                        getString(R.string.gamepad_delete_short), true, () -> {
+                        uiString(R.string.gamepad_delete_short), true, () -> {
                     steps.remove(index);
                     renderStepList(steps, stepsList);
                 });
@@ -16598,8 +17595,12 @@ public class AssistantActivity extends Activity {
                         new LinearLayout.LayoutParams(dp(48), dp(48));
                 deleteParams.setMargins(dp(2), 0, 0, 0);
                 row.addView(delete, deleteParams);
-                stepsList.addView(row, new LinearLayout.LayoutParams(-1, dp(80)));
-                if (i < steps.size() - 1) {
+                if (flatEditor) {
+                    edit.setBackground(LibraryPageUi.feedback(this));
+                    delete.setBackground(LibraryPageUi.feedback(this));
+                }
+                stepsList.addView(row, new LinearLayout.LayoutParams(-1, dp(flatEditor ? 48 : 80)));
+                if (!flatEditor && i < steps.size() - 1) {
                     View divider = new View(this);
                     divider.setBackgroundColor(
                             HeimdallUi.componentColors(this).structuralDividerSubtle);
@@ -16612,17 +17613,46 @@ public class AssistantActivity extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(0, dp(2), 0, dp(2));
 
-            TextView label = text((i + 1) + ". " + stepDisplayText(steps.get(i)), 13, TEXT, false);
-            row.addView(label, new LinearLayout.LayoutParams(0, dp(42), 1));
+            int stepTitle = flatEditor ? macroStepTitle(step) : 0;
+            if (stepTitle != 0) {
+                addMacroEditorStepText(row, index, uiString(stepTitle), step.value);
+            } else {
+                TextView label = text((i + 1) + ". " + stepDisplayText(step), 13, TEXT, false);
+                row.addView(label, new LinearLayout.LayoutParams(0, dp(42), 1));
+            }
 
             ImageButton delete = iconButton(R.drawable.ic_trash,
-                    getString(R.string.gamepad_delete_short), true, () -> {
+                    uiString(R.string.gamepad_delete_short), true, () -> {
                 steps.remove(index);
                 renderStepList(steps, stepsList);
             });
+            if (flatEditor) delete.setBackground(LibraryPageUi.feedback(this));
             row.addView(delete, new LinearLayout.LayoutParams(dp(48), dp(48)));
-            stepsList.addView(row, new LinearLayout.LayoutParams(-1, dp(52)));
+            stepsList.addView(row, new LinearLayout.LayoutParams(-1, dp(flatEditor ? 50 : 52)));
         }
+    }
+
+    private void addMacroEditorStepText(LinearLayout row, int index, String title, String detail) {
+        TextView position = text(Integer.toString(index + 1), HeimdallUi.TYPE_META, MUTED, false);
+        position.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(position, new LinearLayout.LayoutParams(dp(24), -1));
+        TextView step = text(title, HeimdallUi.TYPE_BODY, TEXT, true);
+        step.setSingleLine(true);
+        row.addView(step, new LinearLayout.LayoutParams(-2, -2));
+
+        TextView value = text(detail == null ? "" : detail, HeimdallUi.TYPE_META, MUTED, false);
+        value.setMaxLines(2);
+        value.setEllipsize(TextUtils.TruncateAt.END);
+        value.setPaddingRelative(dp(8), 0, dp(6), 0);
+        row.addView(value, new LinearLayout.LayoutParams(0, -2, 1));
+    }
+
+    private int macroStepTitle(MacroStep step) {
+        if (MacroStep.TYPE_TAP.equals(step.type)) return R.string.macro_editor_capture_tap;
+        if (MacroStep.TYPE_HOLD.equals(step.type)) return R.string.macro_editor_capture_hold;
+        if (MacroStep.TYPE_SWIPE.equals(step.type)) return R.string.macro_editor_capture_swipe;
+        if (MacroStep.TYPE_WAIT.equals(step.type)) return R.string.macro_editor_wait_step;
+        return 0;
     }
 
     private String stepDisplayText(MacroStep step) {
@@ -16679,7 +17709,7 @@ public class AssistantActivity extends Activity {
 
     private void showErrorAction(String message) {
         String visible = message == null || message.trim().length() == 0
-                ? getString(R.string.status_updated) : message.trim();
+                ? uiString(R.string.status_updated) : message.trim();
         if (statusText != null) {
             statusText.setText(productStatusMessage(visible));
         }
@@ -16688,7 +17718,7 @@ public class AssistantActivity extends Activity {
 
     private void showConfirmationAction(String message) {
         String visible = message == null || message.trim().length() == 0
-                ? getString(R.string.status_updated) : message.trim();
+                ? uiString(R.string.status_updated) : message.trim();
         if (statusText != null) {
             statusText.setText(productStatusMessage(visible));
         }
@@ -16703,7 +17733,7 @@ public class AssistantActivity extends Activity {
 
     private String productStatusMessage(String message) {
         if (message == null || message.trim().length() == 0) {
-            return getString(R.string.status_updated);
+            return uiString(R.string.status_updated);
         }
         String value = message.trim();
         if (value.length() > 48) {
@@ -17146,9 +18176,9 @@ public class AssistantActivity extends Activity {
             boolean bindingRequested = ShizukuNativeController.requestServiceBinding(
                     AssistantActivity.this);
             if (bindingRequested && ShizukuNativeController.isServiceBinding()) {
-                showAction(getString(R.string.shizuku_controller_preparing));
+                showAction(uiString(R.string.shizuku_controller_preparing));
             } else if (!ShizukuNativeController.isServiceBound()) {
-                showErrorAction(getString(R.string.shizuku_controller_route_required));
+                showErrorAction(uiString(R.string.shizuku_controller_route_required));
             }
             return ShizukuNativeController.isServiceBound();
         }
@@ -17162,7 +18192,7 @@ public class AssistantActivity extends Activity {
                         && ShizukuNativeController.isPermissionGranted()) {
                     shizukuControllerServicePrepared();
                 } else {
-                    showErrorAction(getString(R.string.native_stick_route_required));
+                    showErrorAction(uiString(R.string.native_stick_route_required));
                 }
             }
             return route;
@@ -17361,7 +18391,8 @@ public class AssistantActivity extends Activity {
                     ? 0f : clampFloat(surfacePressProgress, 0f, 1f);
             boolean freya = HeimdallUi.isFreyaFamily(AssistantActivity.this);
             if (freya) {
-                drawFreyaInputFrame(canvas);
+                drawnSurfaceRadius = TouchSurfaceMarks.drawCncFrame(AssistantActivity.this,
+                        canvas, paint, rect, dp(HeimdallUi.RADIUS_MODULE), 1f);
             }
             float radius = surfaceRadius();
             paint.setStyle(Paint.Style.FILL);
@@ -17385,51 +18416,6 @@ public class AssistantActivity extends Activity {
             if (showFocusCorners) {
                 drawFocusCorners(canvas, pressProgress);
             }
-        }
-
-        private void drawFreyaInputFrame(Canvas canvas) {
-            float outerRadius = dp(HeimdallUi.RADIUS_MODULE);
-            RectF shadow = new RectF(rect);
-            shadow.inset(dp(1) / 2f, dp(1) / 2f);
-            shadow.offset(0f, dp(1));
-            paint.setStyle(Paint.Style.FILL);
-            paint.setShader(null);
-            paint.setColor(0x32000000);
-            canvas.drawRoundRect(shadow, outerRadius, outerRadius, paint);
-
-            RectF shell = new RectF(rect);
-            float shellInset = dp(3) / 4f;
-            shell.inset(shellInset, shellInset);
-            float shellRadius = Math.max(0f, outerRadius - shellInset);
-            paint.setShader(new LinearGradient(shell.left, shell.top, shell.right, shell.bottom,
-                    new int[]{0xFFDCE1E4, 0xFF929CA3, 0xFF56616A},
-                    new float[]{0f, 0.50f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(shell, shellRadius, shellRadius, paint);
-
-            RectF rim = new RectF(shell);
-            float rimInset = dp(2);
-            rim.inset(rimInset, rimInset);
-            float rimRadius = Math.max(0f, shellRadius - rimInset);
-            paint.setShader(new LinearGradient(rim.left, rim.top, rim.right, rim.bottom,
-                    new int[]{0xFFFFFFFF, 0xFFFFFFFF, 0xFFFDFDFC, 0xFFD9DEE1},
-                    new float[]{0f, 0.58f, 0.84f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(rim, rimRadius, rimRadius, paint);
-
-            RectF separator = new RectF(rim);
-            float separatorInset = dp(3);
-            separator.inset(separatorInset, separatorInset);
-            float separatorRadius = Math.max(0f, rimRadius - separatorInset);
-            paint.setShader(new LinearGradient(separator.left, separator.top,
-                    separator.right, separator.bottom,
-                    new int[]{0xFF7F898F, 0xFF626D74, 0xFF465159},
-                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(separator, separatorRadius, separatorRadius, paint);
-            paint.setShader(null);
-
-            rect.set(separator);
-            float faceInset = dp(3) / 4f;
-            rect.inset(faceInset, faceInset);
-            drawnSurfaceRadius = Math.max(0f, separatorRadius - faceInset);
         }
 
         private float surfaceRadius() {
@@ -17523,28 +18509,11 @@ public class AssistantActivity extends Activity {
         }
 
         private void drawFocusCorners(Canvas canvas, float pressProgress) {
-            float length = lerp(dp(28), dp(36), pressProgress);
-            float inset = dp(12);
-            float left = rect.left + inset;
-            float top = rect.top + inset;
-            float right = rect.right - inset;
-            float bottom = rect.bottom - inset;
-            paint.setShader(null);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(lerp(dp(1), dp(2), pressProgress));
-            paint.setStrokeCap(Paint.Cap.ROUND);
             ThemeComponentColors colors = HeimdallUi.componentColors(AssistantActivity.this);
-            paint.setColor(blendColor(colors.inputFocusCornerIdle,
-                    colors.inputFocusCornerActive, pressProgress));
-            canvas.drawLine(left, top, left + length, top, paint);
-            canvas.drawLine(left, top, left, top + length, paint);
-            canvas.drawLine(right, top, right - length, top, paint);
-            canvas.drawLine(right, top, right, top + length, paint);
-            canvas.drawLine(left, bottom, left + length, bottom, paint);
-            canvas.drawLine(left, bottom, left, bottom - length, paint);
-            canvas.drawLine(right, bottom, right - length, bottom, paint);
-            canvas.drawLine(right, bottom, right, bottom - length, paint);
-            paint.setStrokeCap(Paint.Cap.BUTT);
+            int color = blendColor(colors.inputFocusCornerIdle, colors.inputFocusCornerActive,
+                    pressProgress);
+            TouchSurfaceMarks.drawCorners(AssistantActivity.this, canvas, paint, rect,
+                    pressProgress, 1f, color);
         }
 
         private void drawControlTexture(Canvas canvas, boolean rightStickMode,
@@ -17593,22 +18562,7 @@ public class AssistantActivity extends Activity {
         }
 
         private void drawInputCenterPoint(Canvas canvas) {
-            float centerX = rect.centerX();
-            float centerY = rect.centerY();
-            paint.setShader(null);
-            paint.setStyle(Paint.Style.FILL);
-            ThemeComponentColors colors = HeimdallUi.componentColors(AssistantActivity.this);
-            paint.setColor(colors.inputCenterHalo);
-            canvas.drawCircle(centerX, centerY, dp(28), paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1));
-            paint.setColor(colors.inputCenterRing);
-            canvas.drawCircle(centerX, centerY, dp(20), paint);
-            paint.setColor(colors.inputCenterAccentRing);
-            canvas.drawCircle(centerX, centerY, dp(7), paint);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(HeimdallUi.inputCenter(AssistantActivity.this));
-            canvas.drawCircle(centerX, centerY, dp(3), paint);
+            TouchSurfaceMarks.drawCenter(AssistantActivity.this, canvas, paint, rect, 1f);
         }
 
         private void drawRightStick(Canvas canvas) {
@@ -17747,7 +18701,7 @@ public class AssistantActivity extends Activity {
             }
             if (!TouchpadSettings.MODE_TOUCH_DRAG.equals(mode) && !shizukuTouchMode) {
                 if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            showErrorAction(getString(R.string.touchpad_mode_route_unavailable,
+            showErrorAction(uiString(R.string.touchpad_mode_route_unavailable,
                             localizedTouchpadModeLabel(touchpadSettings.mode)));
                 }
                 if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
@@ -18258,7 +19212,7 @@ public class AssistantActivity extends Activity {
                     == InputBridge.VirtualMouseRoute.UNAVAILABLE) {
                 if (action == MotionEvent.ACTION_DOWN && !virtualMouseErrorShown) {
                     virtualMouseErrorShown = true;
-                    showErrorAction(getString(R.string.virtual_mouse_unavailable));
+                    showErrorAction(uiString(R.string.virtual_mouse_unavailable));
                 }
                 if (virtualMouseDispatcher != null) {
                     closeVirtualMouseDispatcher();
@@ -18756,7 +19710,7 @@ public class AssistantActivity extends Activity {
             if (relativeMouseRoute == InputBridge.NativeStickRoute.UNAVAILABLE) {
                 if (!relativeMouseErrorShown) {
                     relativeMouseErrorShown = true;
-                    showErrorAction(getString(R.string.native_stick_route_required));
+                    showErrorAction(uiString(R.string.native_stick_route_required));
                 }
                 return false;
             }
@@ -18769,13 +19723,13 @@ public class AssistantActivity extends Activity {
                 boolean failed = !NativeGamepadPath.operationSucceeded(result);
                 if (failed && !relativeMouseErrorShown) {
                     relativeMouseErrorShown = true;
-                    showErrorAction(getString(R.string.native_controller_write_failed));
+                    showErrorAction(uiString(R.string.native_controller_write_failed));
                 }
                 return !failed;
             } catch (Throwable t) {
                 if (!relativeMouseErrorShown) {
                     relativeMouseErrorShown = true;
-                    showErrorAction(getString(R.string.native_controller_write_failed));
+                    showErrorAction(uiString(R.string.native_controller_write_failed));
                 }
                 return false;
             }
@@ -18979,7 +19933,7 @@ public class AssistantActivity extends Activity {
                     showRightStickErrorOnce();
                     return false;
                 } else if (showOk) {
-                    showAction(getString(R.string.native_controller_step_complete));
+                    showAction(uiString(R.string.native_controller_step_complete));
                 }
                 return true;
             } catch (Throwable t) {
@@ -18991,7 +19945,7 @@ public class AssistantActivity extends Activity {
         private void showRightStickErrorOnce() {
             if (!rightStickErrorShown) {
                 rightStickErrorShown = true;
-                showErrorAction(getString(R.string.native_controller_write_failed));
+                showErrorAction(uiString(R.string.native_controller_write_failed));
             }
         }
 

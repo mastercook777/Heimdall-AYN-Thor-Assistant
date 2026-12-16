@@ -2,7 +2,9 @@ package com.mastercook777.heimdall;
 
 import android.graphics.Bitmap;
 
+import com.google.android.gms.tasks.Task;
 import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
 import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
@@ -26,7 +28,7 @@ final class TranslationOcrEngine {
             callback.onError();
             return;
         }
-        recognizer(config.ocrScript).process(InputImage.fromBitmap(region, 0))
+        recognizeFrame(region, config.ocrScript)
                 .addOnSuccessListener(text -> {
                     region.recycle();
                     callback.onSuccess(text == null ? "" : text.getText());
@@ -35,6 +37,11 @@ final class TranslationOcrEngine {
                     region.recycle();
                     callback.onError();
                 });
+    }
+
+    // Frame ownership stays with the caller so Guide can try another script on the same pixels.
+    Task<Text> recognizeFrame(Bitmap frame, String script) {
+        return recognizer(script).process(InputImage.fromBitmap(frame, 0));
     }
 
     void close() {

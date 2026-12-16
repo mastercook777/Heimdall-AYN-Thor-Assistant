@@ -50,9 +50,9 @@ public final class ProfileIconView extends View {
         }
         profileSet = true;
         fallback = nextFallback;
-        setContentDescription(getContext().getString(R.string.profile_icon_content_description,
+        setContentDescription(UiText.string(getContext(), R.string.profile_icon_content_description,
                 trimmed.length() == 0
-                        ? getContext().getString(R.string.common_profile_fallback) : trimmed));
+                        ? UiText.string(getContext(), R.string.common_profile_fallback) : trimmed));
         load(nextUri);
     }
 

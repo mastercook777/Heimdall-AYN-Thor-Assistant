@@ -214,8 +214,8 @@ final class HardwareMonitorWidgetView extends FrameLayout {
             lastRamWarning = snapshot.lowMemory;
             ramProgress.setProgress(ramPercent, snapshot.lowMemory);
         }
-        String unavailable = getContext().getString(R.string.hardware_monitor_unavailable);
-        String contentDescription = getContext().getString(
+        String unavailable = UiText.string(getContext(), R.string.hardware_monitor_unavailable);
+        String contentDescription = UiText.string(getContext(),
                 R.string.hardware_monitor_content_description,
                 snapshot.cpuCelsius == null ? unavailable : cpuText,
                 snapshot.hasRam() ? ramText : unavailable);

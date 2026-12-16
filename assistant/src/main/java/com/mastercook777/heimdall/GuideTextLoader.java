@@ -47,10 +47,18 @@ final class GuideTextLoader {
         String content = guide == null || guide.content == null ? "" : guide.content;
         Handler main = new Handler(Looper.getMainLooper());
         EXECUTOR.execute(() -> {
-            Result result = GuideEntry.TYPE_NOTE.equals(type)
-                    ? loadNote(content) : loadFile(appContext, content);
+            Result result = read(appContext, type, content);
             main.post(() -> callback.onLoaded(result));
         });
+    }
+
+    // The caller owns the worker and the lifetime of the document.
+    static Result readForAsk(Context context, GuideEntry guide) {
+        return read(context, guide.type, guide.content == null ? "" : guide.content);
+    }
+
+    private static Result read(Context context, String type, String content) {
+        return GuideEntry.TYPE_NOTE.equals(type) ? loadNote(content) : loadFile(context, content);
     }
 
     static void loadUri(Context context, Uri uri, Callback callback) {

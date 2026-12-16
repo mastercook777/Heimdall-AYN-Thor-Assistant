@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_packs_open">語言套件</string>
+    <string name="language_packs_loading">正在檢查語言套件…</string>
+    <string name="language_packs_unavailable">無法載入語言套件。</string>
+    <string name="language_packs_empty">這個版本目前沒有可用的語言套件。</string>
+    <string name="language_packs_offline">目前顯示已下載的語言。</string>
+    <string name="language_pack_downloading">正在下載 %1$s…</string>
+    <string name="language_pack_failed">無法下載這個語言。</string>
+    <string name="language_pack_ready">語言套件已下載，下次啟動 Heimdall 時生效。</string>
+    <string name="update_installed_version">已安裝版本 %1$s</string>
+    <string name="update_public_only">公開 Alpha 版提供更新檢查。</string>
+    <string name="update_check">檢查更新</string>
+    <string name="update_checking">正在檢查更新…</string>
+    <string name="update_unavailable">無法檢查更新，請稍後再試。</string>
+    <string name="update_current">目前已是最新公開 Alpha。</string>
+    <string name="update_available">Alpha %1$s 已推出 · %2$s</string>
+    <string name="update_download_cnb">從 CNB 下載</string>
+    <string name="update_download_github">從 GitHub 下載</string>
+</resources>

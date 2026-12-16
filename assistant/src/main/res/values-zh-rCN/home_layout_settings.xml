@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_layout_profile_scope">当前档案 · %1$s</string>
+    <string name="home_layout_current">当前布局</string>
+    <string name="home_layout_saved">已保存</string>
+    <string name="home_layout_preview">方案预览</string>
+    <string name="home_layout_show_current">查看当前布局</string>
+    <string name="home_layout_schemes">布局方案</string>
+    <string name="home_layout_starter">通用起步</string>
+    <string name="home_layout_starter_detail">触控与常用功能</string>
+    <string name="home_layout_action">动作与连招</string>
+    <string name="home_layout_action_detail">宏按钮集中在右侧</string>
+    <string name="home_layout_reference">边玩边查</string>
+    <string name="home_layout_reference_detail">主要空间留给画布</string>
+    <string name="home_layout_edit">编辑当前布局</string>
+    <string name="home_layout_continue">继续编辑草稿</string>
+    <string name="home_layout_use_draft">用作草稿</string>
+    <string name="home_layout_preview_hint">点选方案比较模块和位置。</string>
+    <string name="home_layout_draft_pending">当前档案有一份未保存的布局草稿。</string>
+    <string name="home_layout_replaced">替换：%1$s</string>
+    <string name="home_layout_removed">移除：%1$s</string>
+    <string name="home_layout_kept">沿用设置：%1$s</string>
+    <string name="home_layout_save_hint">已录宏会保留。保存布局后生效。</string>
+    <string name="home_layout_replace_draft">替换布局草稿？</string>
+    <string name="home_layout_replace_draft_hint">此方案将替换未保存的编辑。进入编辑器并保存后才会应用。</string>
+    <string name="home_layout_empty">空布局</string>
+</resources>

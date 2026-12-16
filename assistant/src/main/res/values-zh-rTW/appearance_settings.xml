@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appearance_builtin_tab">內建主題</string>
+    <string name="appearance_global_tab">全域設定</string>
+    <string name="appearance_new_theme">新增主題</string>
+    <string name="appearance_unsaved">有尚未儲存的變更</string>
+    <string name="appearance_saved">已儲存</string>
+    <string name="appearance_based_on">基於 %1$s</string>
+
+    <string name="appearance_current">使用中</string>
+    <string name="appearance_preview_selection">已選取預覽</string>
+    <string name="appearance_selectable">可選主題</string>
+    <string name="appearance_empty_themes">還沒有自訂主題</string>
+    <string name="appearance_empty_theme_hint">選擇一套內建主題作為基底，再調整自己的配色。</string>
+    <string name="appearance_screen_preview">下螢幕預覽</string>
+    <string name="appearance_example_layout">範例配置</string>
+    <string name="appearance_current_theme">目前使用的主題</string>
+    <string name="appearance_apply_hint">儲存後會套用到目前設定檔</string>
+    <string name="appearance_preview_combo">連段</string>
+    <string name="appearance_preview_map">地圖</string>
+    <string name="appearance_preview_item">道具</string>
+    <string name="appearance_preview_touch">觸控板</string>
+    <string name="appearance_compatibility">Thor 效能相容</string>
+    <string name="appearance_compatibility_help">實驗性功能。若遊戲在開啟 Heimdall 時出現掉幀，可嘗試開啟。若遊戲載入變得不穩定，請關閉。</string>
+    <string name="appearance_language_applies">切換語言後立即生效</string>
+    <string name="appearance_discard_title">放棄這次調整？</string>
+    <string name="appearance_discard_hint">已儲存的主題和全域設定會繼續生效。</string>
+    <string name="appearance_discard_action">放棄草稿</string>
+    <string name="appearance_save_to_library">儲存到我的主題</string>
+</resources>

@@ -33,9 +33,6 @@ final class ThemeComponentColors {
     final int macroIconFocused;
     final int macroIconUtility;
     final int macroIconDefault;
-    final int settingsExitIconDisabled;
-    final int settingsExitIconPressed;
-    final int settingsExitIconIdle;
     final int fullscreenBackground;
     final int selectedCheckIcon;
     final float disabledControlAlpha;
@@ -98,8 +95,7 @@ final class ThemeComponentColors {
             int quickVolumeThumbHighlight,
             int quickActionIconIdle, int quickActionMagnifierStop,
             int macroIconFocused, int macroIconUtility, int macroIconDefault,
-            int settingsExitIconDisabled, int settingsExitIconPressed,
-            int settingsExitIconIdle, int fullscreenBackground,
+            int fullscreenBackground,
             int selectedCheckIcon, float disabledControlAlpha,
             int mediaPreviewBackground, int overlayScrim,
             int precisionReticleOuterIdle, int precisionReticleOuterActive,
@@ -150,9 +146,6 @@ final class ThemeComponentColors {
         this.macroIconFocused = macroIconFocused;
         this.macroIconUtility = macroIconUtility;
         this.macroIconDefault = macroIconDefault;
-        this.settingsExitIconDisabled = settingsExitIconDisabled;
-        this.settingsExitIconPressed = settingsExitIconPressed;
-        this.settingsExitIconIdle = settingsExitIconIdle;
         this.fullscreenBackground = fullscreenBackground;
         this.selectedCheckIcon = selectedCheckIcon;
         this.disabledControlAlpha = disabledControlAlpha;

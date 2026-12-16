@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appearance_builtin_tab">Built-in</string>
+    <string name="appearance_global_tab">Global</string>
+    <string name="appearance_new_theme">New theme</string>
+    <string name="appearance_unsaved">Unsaved changes</string>
+    <string name="appearance_saved">Saved</string>
+    <string name="appearance_based_on">Based on %1$s</string>
+
+    <string name="appearance_current">In use</string>
+    <string name="appearance_preview_selection">Selected for preview</string>
+    <string name="appearance_selectable">Available theme</string>
+    <string name="appearance_empty_themes">No custom themes yet</string>
+    <string name="appearance_empty_theme_hint">Choose a built-in theme as a base and customize its colors.</string>
+    <string name="appearance_screen_preview">Lower-screen preview</string>
+    <string name="appearance_example_layout">Sample layout</string>
+    <string name="appearance_current_theme">Current theme</string>
+    <string name="appearance_apply_hint">Save to apply to this Profile.</string>
+    <string name="appearance_preview_combo">Combo</string>
+    <string name="appearance_preview_map">Map</string>
+    <string name="appearance_preview_item">Item</string>
+    <string name="appearance_preview_touch">Touchpad</string>
+    <string name="appearance_compatibility">Thor performance compatibility</string>
+    <string name="appearance_compatibility_help">Experimental. Try this if a game stutters with Heimdall open. Turn it off if the game becomes unstable while loading.</string>
+    <string name="appearance_language_applies">Language changes take effect immediately.</string>
+    <string name="appearance_discard_title">Discard appearance changes?</string>
+    <string name="appearance_discard_hint">Your saved theme and global settings will continue to apply.</string>
+    <string name="appearance_discard_action">Discard changes</string>
+    <string name="appearance_save_to_library">Save to My themes</string>
+</resources>

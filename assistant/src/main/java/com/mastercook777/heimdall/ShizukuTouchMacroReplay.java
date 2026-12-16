@@ -46,7 +46,7 @@ final class ShizukuTouchMacroReplay {
             return;
         }
         if (!running.compareAndSet(false, true)) {
-            callback.onError(context.getString(R.string.macro_enhanced_touch_macro_busy));
+            callback.onError(UiText.string(context, R.string.macro_enhanced_touch_macro_busy));
             return;
         }
         cancelled.set(false);
@@ -83,7 +83,7 @@ final class ShizukuTouchMacroReplay {
                         && ShizukuNativeController.warmUp(context, 1500)) {
                     touchRoute = InputBridge.MappedTouchRoute.SHIZUKU;
                 } else {
-                    throw new ReplayFailure(context.getString(
+                    throw new ReplayFailure(UiText.string(context,
                             R.string.macro_enhanced_touch_route_unavailable));
                 }
             }
@@ -125,7 +125,7 @@ final class ShizukuTouchMacroReplay {
         } catch (ReplayFailure failure) {
             error = failure.getMessage();
         } catch (Throwable ignored) {
-            error = context.getString(R.string.native_touch_injection_failed);
+            error = UiText.string(context, R.string.native_touch_injection_failed);
         } finally {
             if (touchDown || cancelled.get()) {
                 if (touchRoute == InputBridge.MappedTouchRoute.THOR_DIRECT) {
@@ -144,13 +144,13 @@ final class ShizukuTouchMacroReplay {
                 AssistantMainHandler.post(() -> callback.onError(finalError));
             } else if (wasCancelled) {
                 AssistantMainHandler.post(() -> {
-                    callback.onStatus(context.getString(
+                    callback.onStatus(UiText.string(context,
                             R.string.macro_status_cancelled, label));
                     callback.onMacroFinished(true);
                 });
             } else {
                 AssistantMainHandler.post(() -> {
-                    callback.onStatus(context.getString(
+                    callback.onStatus(UiText.string(context,
                             R.string.macro_status_completed, label));
                     callback.onMacroFinished(false);
                 });
@@ -162,18 +162,18 @@ final class ShizukuTouchMacroReplay {
         if (ThorDirectController.isReady(context)) return;
         NativeGamepadPath.Device device = NativeGamepadPath.resolveDevice();
         if (device == null) {
-            throw new ReplayFailure(context.getString(
+            throw new ReplayFailure(UiText.string(context,
                     R.string.native_controller_replay_failed));
         }
         if (InputBridge.advancedControlsEnabled(context)) {
             if (!ShizukuNativeController.isReady()) {
-                throw new ReplayFailure(context.getString(
+                throw new ReplayFailure(UiText.string(context,
                         R.string.controller_enhancement_unavailable));
             }
             return;
         }
         if (!device.writable) {
-            throw new ReplayFailure(context.getString(
+            throw new ReplayFailure(UiText.string(context,
                     R.string.native_controller_permission_denied));
         }
     }
@@ -219,24 +219,24 @@ final class ShizukuTouchMacroReplay {
                     Display.DEFAULT_DISPLAY, action, Math.round(x), Math.round(y),
                     step.display.width, step.display.height, step.display.rotation);
         } else {
-            throw new ReplayFailure(context.getString(
+            throw new ReplayFailure(UiText.string(context,
                     R.string.macro_enhanced_touch_route_unavailable));
         }
         if ("ok".equals(result)) {
             return;
         }
         if (ShizukuNativeController.THOR_TOUCH_UNSUPPORTED.equals(result)) {
-            throw new ReplayFailure(context.getString(
+            throw new ReplayFailure(UiText.string(context,
                     R.string.macro_enhanced_touch_route_unavailable));
         }
-        throw new ReplayFailure(context.getString(R.string.native_touch_injection_failed));
+        throw new ReplayFailure(UiText.string(context, R.string.native_touch_injection_failed));
     }
 
     private ReplayPlan buildPlan(Context context, Macro macro,
             boolean allowControllerSteps, InputBridge.Callback callback) {
         if (macro == null || macro.steps.isEmpty()) {
-            String label = macro == null ? context.getString(R.string.common_macro_fallback) : macro.label;
-            callback.onError(context.getString(R.string.macro_status_no_steps, label));
+            String label = macro == null ? UiText.string(context, R.string.common_macro_fallback) : macro.label;
+            callback.onError(UiText.string(context, R.string.macro_status_no_steps, label));
             return null;
         }
         List<PlannedStep> steps = new ArrayList<>();
@@ -246,12 +246,12 @@ final class ShizukuTouchMacroReplay {
         for (MacroStep step : macro.steps) {
             if (MacroStep.TYPE_GAMEPAD.equals(step.type)) {
                 if (!allowControllerSteps) {
-                    callback.onError(context.getString(
+                    callback.onError(UiText.string(context,
                             R.string.macro_enhanced_touch_controller_blocked));
                     return null;
                 }
                 if (step.value == null || step.value.trim().length() == 0) {
-                    callback.onError(context.getString(
+                    callback.onError(UiText.string(context,
                             R.string.native_controller_replay_failed));
                     return null;
                 }
@@ -267,33 +267,33 @@ final class ShizukuTouchMacroReplay {
             if (MacroStep.TYPE_TAP.equals(step.type)) {
                 target = parseTapTarget(step.value);
                 if (target == null) {
-                    callback.onError(context.getString(R.string.macro_status_invalid_tap, step.value));
+                    callback.onError(UiText.string(context, R.string.macro_status_invalid_tap, step.value));
                     return null;
                 }
             } else if (MacroStep.TYPE_HOLD.equals(step.type)) {
                 target = parseHoldTarget(step.value);
                 if (target == null) {
-                    callback.onError(context.getString(R.string.macro_status_invalid_hold, step.value));
+                    callback.onError(UiText.string(context, R.string.macro_status_invalid_hold, step.value));
                     return null;
                 }
             } else if (MacroStep.TYPE_SWIPE.equals(step.type)) {
                 target = parseSwipeTarget(step.value);
                 if (target == null) {
-                    callback.onError(context.getString(R.string.macro_status_invalid_swipe, step.value));
+                    callback.onError(UiText.string(context, R.string.macro_status_invalid_swipe, step.value));
                     return null;
                 }
             } else {
-                callback.onError(context.getString(R.string.macro_status_unknown_step, step.toString()));
+                callback.onError(UiText.string(context, R.string.macro_status_unknown_step, step.toString()));
                 return null;
             }
             if (target.displayId != Display.DEFAULT_DISPLAY) {
-                callback.onError(context.getString(R.string.macro_enhanced_touch_upper_only));
+                callback.onError(UiText.string(context, R.string.macro_enhanced_touch_upper_only));
                 return null;
             }
             if (display == null) {
                 display = resolveDisplay(context, Display.DEFAULT_DISPLAY);
                 if (display == null) {
-                    callback.onError(context.getString(R.string.native_touch_missing_dimensions));
+                    callback.onError(UiText.string(context, R.string.native_touch_missing_dimensions));
                     return null;
                 }
             }

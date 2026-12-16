@@ -77,6 +77,24 @@ final class ThemeJoystickLighting {
                 scaleChannel(Color.blue(color), percent));
     }
 
+    static int matchAccentColor(int calibratedColor, Integer accent) {
+        if (accent == null) {
+            return calibratedColor;
+        }
+        int peak = peakChannel(accent);
+        if (peak == 0) {
+            return calibratedColor;
+        }
+        int limit = Math.min(peak, peakChannel(calibratedColor));
+        return Color.rgb((Color.red(accent) * limit + peak / 2) / peak,
+                (Color.green(accent) * limit + peak / 2) / peak,
+                (Color.blue(accent) * limit + peak / 2) / peak);
+    }
+
+    private static int peakChannel(int color) {
+        return Math.max(Color.red(color), Math.max(Color.green(color), Color.blue(color)));
+    }
+
     private static int scaleChannel(int channel, int brightnessPercent) {
         return (channel * brightnessPercent + 50) / 100;
     }

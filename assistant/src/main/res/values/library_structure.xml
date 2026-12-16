@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_add">Add</string>
+    <string name="library_more">More</string>
+    <string name="library_item_actions">More actions for %1$s</string>
+    <string name="library_last_read">Last read</string>
+    <string name="library_continue_reading">Continue reading</string>
+    <string name="library_guide_materials">Guides</string>
+    <string name="library_all_guides">All guides</string>
+    <string name="library_back_to_maps">Back to maps</string>
+    <string name="library_add_interactive_map">Add interactive map</string>
+</resources>

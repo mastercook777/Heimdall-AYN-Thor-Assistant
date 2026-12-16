@@ -244,7 +244,7 @@ public final class InputBridge {
         if (enhancedTouchMode) {
             if (!ThorDirectController.isReady(context)
                     && !advancedControlsEnabled(context)) {
-                callback.onError(context.getString(
+                callback.onError(UiText.string(context,
                         R.string.controller_enhancement_unavailable));
                 return MacroDispatchResult.REJECTED;
             }
@@ -260,14 +260,14 @@ public final class InputBridge {
             Callback callback) {
         if (context == null || macro == null || backend == null || callback == null) {
             if (context != null && callback != null) {
-                callback.onError(context.getString(R.string.macro_status_no_steps,
-                        context.getString(R.string.common_macro_fallback)));
+                callback.onError(UiText.string(context, R.string.macro_status_no_steps,
+                        UiText.string(context, R.string.common_macro_fallback)));
             }
             return MacroDispatchResult.REJECTED;
         }
 
         MacroDispatchGate.Result<InputBackend> gate = MACRO_DISPATCH_GATE.onTap(
-                macro, macro.loopMaxSeconds > 0 || macro.hasCancellableControllerHold(), backend);
+                macro, macro.isLoopEnabled() || macro.hasCancellableControllerHold(), backend);
         if (gate.decision == MacroDispatchGate.Decision.BUSY) {
             return MacroDispatchResult.BUSY;
         }
@@ -287,12 +287,12 @@ public final class InputBridge {
                 gate.payload.cancelMacro(context.getApplicationContext());
                 return MacroDispatchResult.CANCEL_REQUESTED;
             } catch (Throwable ignored) {
-                callback.onError(context.getString(R.string.macro_status_dispatch_failed));
+                callback.onError(UiText.string(context, R.string.macro_status_dispatch_failed));
                 return MacroDispatchResult.REJECTED;
             }
         }
 
-        if (macro.loopMaxSeconds > 0) {
+        if (macro.isLoopEnabled()) {
             MacroLoopSession loop = new MacroLoopSession(context, macro, backend,
                     mappedTouch, allowControllerSteps, gate.id, callback);
             activeMacroLoop = loop;
@@ -308,7 +308,7 @@ public final class InputBridge {
                 backend.dispatchMacro(context, macro, guarded);
             }
         } catch (Throwable ignored) {
-            guarded.onError(context.getString(R.string.macro_status_dispatch_failed));
+            guarded.onError(UiText.string(context, R.string.macro_status_dispatch_failed));
         }
         return guarded.isFinished()
                 ? MacroDispatchResult.REJECTED : MacroDispatchResult.STARTED;
@@ -370,13 +370,16 @@ public final class InputBridge {
             this.allowControllerSteps = allowControllerSteps;
             this.id = id;
             this.delegate = delegate;
-            deadline = SystemClock.elapsedRealtime()
-                    + Macro.normalizeLoopSeconds(macro.loopMaxSeconds) * 1000L;
+            int seconds = Macro.normalizeLoopSeconds(macro.loopMaxSeconds);
+            deadline = seconds == Macro.UNLIMITED_LOOP ? 0
+                    : SystemClock.elapsedRealtime() + seconds * 1000L;
         }
 
         void start() {
-            handler.postDelayed(timeout, Math.max(1L,
-                    deadline - SystemClock.elapsedRealtime()));
+            if (deadline != 0) {
+                handler.postDelayed(timeout, Math.max(1L,
+                        deadline - SystemClock.elapsedRealtime()));
+            }
             dispatchNext();
         }
 
@@ -399,13 +402,14 @@ public final class InputBridge {
             try {
                 backend.cancelMacro(context);
             } catch (Throwable ignored) {
-                delegate.onError(context.getString(R.string.macro_status_dispatch_failed));
+                delegate.onError(UiText.string(context, R.string.macro_status_dispatch_failed));
             }
         }
 
         private void dispatchNext() {
             if (finished || stopping) return;
-            if (SystemClock.elapsedRealtime() >= deadline) {
+            if (deadline != 0 && SystemClock.elapsedRealtime() >= deadline) {
+                timedOut = true;
                 stop();
                 return;
             }
@@ -454,7 +458,7 @@ public final class InputBridge {
                     backend.dispatchMacro(context, playbackMacro, iteration);
                 }
             } catch (Throwable ignored) {
-                iteration.onError(context.getString(R.string.macro_status_dispatch_failed));
+                iteration.onError(UiText.string(context, R.string.macro_status_dispatch_failed));
             }
         }
 
@@ -613,7 +617,7 @@ public final class InputBridge {
                         device.rightStickAxisX, device.rightStickAxisY);
             case UNAVAILABLE:
             default:
-                return context.getString(R.string.native_controller_write_failed);
+                return UiText.string(context, R.string.native_controller_write_failed);
         }
     }
 
@@ -623,7 +627,7 @@ public final class InputBridge {
         }
         if (advancedControlsEnabled(context)) {
             if (!ShizukuNativeController.isReady()) {
-                return context.getString(R.string.controller_enhancement_unavailable);
+                return UiText.string(context, R.string.controller_enhancement_unavailable);
             }
             return ShizukuNativeController.captureSequence(context, path, durationMs);
         }
@@ -633,10 +637,10 @@ public final class InputBridge {
     public static String replayNativeGamepadSequence(Context context, String sequence) {
         GamepadSequencePolicy.Inspection inspection = GamepadSequencePolicy.inspect(sequence);
         if (inspection.hasUnreleasedSystemNavigationKey) {
-            return context.getString(R.string.native_controller_replay_missing_release);
+            return UiText.string(context, R.string.native_controller_replay_missing_release);
         }
         if (inspection.exceedsReplayLimits()) {
-            return context.getString(R.string.native_controller_replay_too_large);
+            return UiText.string(context, R.string.native_controller_replay_too_large);
         }
 
         Context appContext = context.getApplicationContext();
@@ -651,13 +655,13 @@ public final class InputBridge {
             } else if (advancedControlsEnabled(appContext)) {
                 ShizukuNativeController.invalidateService();
             }
-            return context.getString(R.string.native_controller_replay_timed_out);
+            return UiText.string(context, R.string.native_controller_replay_timed_out);
         } catch (InterruptedException e) {
             replay.cancel(true);
             Thread.currentThread().interrupt();
-            return context.getString(R.string.native_controller_replay_failed);
+            return UiText.string(context, R.string.native_controller_replay_failed);
         } catch (ExecutionException e) {
-            return context.getString(R.string.native_controller_replay_failed);
+            return UiText.string(context, R.string.native_controller_replay_failed);
         }
     }
 
@@ -667,7 +671,7 @@ public final class InputBridge {
         }
         if (advancedControlsEnabled(context)) {
             if (!ShizukuNativeController.isReady()) {
-                return context.getString(R.string.controller_enhancement_unavailable);
+                return UiText.string(context, R.string.controller_enhancement_unavailable);
             }
             return ShizukuNativeController.replayGamepadStep(
                     context, NativeGamepadPath.require(), sequence, 90);
@@ -692,12 +696,12 @@ public final class InputBridge {
             GamepadSequencePolicy.Inspection inspection =
                     GamepadSequencePolicy.inspect(step.value);
             if (inspection.hasUnreleasedSystemNavigationKey) {
-                callback.onError(context.getString(
+                callback.onError(UiText.string(context,
                         R.string.native_controller_replay_missing_release));
                 return false;
             }
             if (inspection.exceedsReplayLimits()) {
-                callback.onError(context.getString(
+                callback.onError(UiText.string(context,
                         R.string.native_controller_replay_too_large));
                 return false;
             }

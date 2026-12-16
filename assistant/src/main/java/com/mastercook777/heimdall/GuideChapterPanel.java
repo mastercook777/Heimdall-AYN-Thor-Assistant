@@ -47,14 +47,14 @@ final class GuideChapterPanel extends LinearLayout {
                 : HeimdallUi.glassSurface(context, ThemeGlassColors.OPAQUE_CHROME, 12, 1));
 
         TextView title = new TextView(context);
-        title.setText(R.string.guide_chapters_title);
+        UiText.setText(title, R.string.guide_chapters_title);
         title.setTextSize(15);
         title.setTextColor(HeimdallUi.textColor(context));
         title.setGravity(Gravity.CENTER_VERTICAL);
         addView(title, new LayoutParams(-1, dp(38)));
 
         status = new TextView(context);
-        status.setText(R.string.guide_chapters_loading);
+        UiText.setText(status, R.string.guide_chapters_loading);
         status.setTextSize(12);
         status.setTextColor(HeimdallUi.mutedTextColor(context));
         status.setGravity(Gravity.CENTER_VERTICAL);
@@ -69,7 +69,7 @@ final class GuideChapterPanel extends LinearLayout {
         addView(list, new LayoutParams(-1, 0, 1));
 
         Button close = new Button(context);
-        close.setText(R.string.common_close);
+        UiText.setText(close, R.string.common_close);
         close.setAllCaps(false);
         close.setTextSize(12);
         close.setMinHeight(0);
@@ -86,11 +86,11 @@ final class GuideChapterPanel extends LinearLayout {
                 adapter.chapters = result.chapters;
                 adapter.notifyDataSetChanged();
                 if (result.chapters.isEmpty()) {
-                    status.setText(R.string.guide_chapters_empty);
+                    UiText.setText(status, R.string.guide_chapters_empty);
                 } else if (result.truncated) {
-                    status.setText(R.string.guide_chapters_limit);
+                    UiText.setText(status, R.string.guide_chapters_limit);
                 } else {
-                    status.setText(context.getString(R.string.guide_chapters_count,
+                    status.setText(UiText.string(context, R.string.guide_chapters_count,
                             result.chapters.size()));
                 }
             });
@@ -131,7 +131,7 @@ final class GuideChapterPanel extends LinearLayout {
             open.setPadding(dp(10 + Math.min(4, chapter.level - 1) * 12), 0, dp(10), 0);
             open.setOnClickListener(view -> listener.onJump(chapter));
             row.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, dp(52)));
-            open.setContentDescription(getContext().getString(R.string.guide_chapters_open,
+            open.setContentDescription(UiText.string(getContext(), R.string.guide_chapters_open,
                     chapter.title));
             return row;
         }

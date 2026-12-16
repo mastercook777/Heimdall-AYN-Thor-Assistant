@@ -128,8 +128,7 @@ final class CommunityProfileGalleryView extends LinearLayout {
         downloadProgress = 0;
         refresh.setEnabled(true);
         if (catalog != null) {
-            status.setText(getResources().getQuantityString(
-                    R.plurals.community_profile_count,
+            status.setText(UiText.quantity(getContext(), R.plurals.community_profile_count,
                     catalog.profiles.size(), catalog.profiles.size()));
         }
         render();
@@ -140,7 +139,7 @@ final class CommunityProfileGalleryView extends LinearLayout {
             return;
         }
         cancelCatalog();
-        status.setText(R.string.community_profiles_loading);
+        UiText.setText(status, R.string.community_profiles_loading);
         refresh.setEnabled(false);
         catalogRequest = CommunityProfileRepository.loadCatalogAsync(getContext(), catalogUrl,
                 new CommunityProfileRepository.CatalogCallback() {
@@ -152,11 +151,9 @@ final class CommunityProfileGalleryView extends LinearLayout {
                         if (cached) {
                             String time = DateFormat.getDateTimeInstance(DateFormat.SHORT,
                                     DateFormat.SHORT).format(new Date(fetchedAt));
-                            status.setText(getResources().getString(
-                                    R.string.community_profiles_cached, time));
+                            status.setText(UiText.string(getContext(), R.string.community_profiles_cached, time));
                         } else {
-                            status.setText(getResources().getQuantityString(
-                                    R.plurals.community_profile_count,
+                            status.setText(UiText.quantity(getContext(), R.plurals.community_profile_count,
                                     loaded.profiles.size(), loaded.profiles.size()));
                         }
                         render();
@@ -285,7 +282,7 @@ final class CommunityProfileGalleryView extends LinearLayout {
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         detail.addView(name, new LayoutParams(-1, dp(32)));
-        TextView meta = text(getResources().getString(R.string.community_profile_meta,
+        TextView meta = text(UiText.string(getContext(), R.string.community_profile_meta,
                 entry.author, entry.subtitle), HeimdallUi.TYPE_LABEL, false);
         meta.setTextColor(HeimdallUi.mutedTextColor(getContext()));
         meta.setSingleLine(true);
@@ -314,11 +311,9 @@ final class CommunityProfileGalleryView extends LinearLayout {
         detail.addView(downloadProgressBar, spaced(-1, dp(8), 0, 5));
         applyDownloadProgress();
 
-        String fileSize = getResources().getString(
-                R.string.community_profile_file_size,
+        String fileSize = UiText.string(getContext(), R.string.community_profile_file_size,
                 Formatter.formatShortFileSize(getContext(), entry.size));
-        String requirement = getResources().getString(
-                R.string.community_profile_min_version, minimum);
+        String requirement = UiText.string(getContext(), R.string.community_profile_min_version, minimum);
         TextView downloadInfo = text(fileSize + "   •   " + requirement,
                 HeimdallUi.TYPE_META, false);
         downloadInfo.setTextColor(HeimdallUi.mutedTextColor(getContext()));
@@ -384,8 +379,7 @@ final class CommunityProfileGalleryView extends LinearLayout {
                     @Override
                     public void onFailure() {
                         previewRequests.remove(holder[0]);
-                        view.setContentDescription(getResources().getString(
-                                R.string.community_profile_preview_unavailable));
+                        view.setContentDescription(UiText.string(getContext(), R.string.community_profile_preview_unavailable));
                     }
                 };
         holder[0] = screenshot
@@ -423,8 +417,7 @@ final class CommunityProfileGalleryView extends LinearLayout {
         view.setAdjustViewBounds(true);
         view.setMinimumHeight(dp(140));
         view.setBackground(HeimdallUi.fieldPanel(getContext(), 8));
-        view.setContentDescription(getResources().getString(
-                R.string.community_profile_preview));
+        view.setContentDescription(UiText.string(getContext(), R.string.community_profile_preview));
         return view;
     }
 
@@ -432,7 +425,7 @@ final class CommunityProfileGalleryView extends LinearLayout {
         ImageButton button = new ImageButton(getContext());
         button.setImageResource(iconRes);
         button.setColorFilter(HeimdallUi.textColor(getContext()));
-        button.setContentDescription(getResources().getString(descriptionRes));
+        button.setContentDescription(UiText.string(getContext(), descriptionRes));
         button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         button.setPadding(dp(10), dp(10), dp(10), dp(10));
         button.setBackground(HeimdallUi.fullscreenToolbarControl(
@@ -448,7 +441,7 @@ final class CommunityProfileGalleryView extends LinearLayout {
         button.setTextColor(HeimdallUi.textColor(getContext()));
         button.setGravity(Gravity.CENTER);
         button.setIncludeFontPadding(false);
-        button.setContentDescription(getResources().getString(R.string.common_close));
+        button.setContentDescription(UiText.string(getContext(), R.string.common_close));
         button.setPadding(0, 0, 0, 0);
         HeimdallUi.applySecondaryButton(getContext(), button);
         button.setOnClickListener(view -> action.run());
@@ -471,7 +464,7 @@ final class CommunityProfileGalleryView extends LinearLayout {
     }
 
     private TextView label(int textRes, int size, boolean bold) {
-        return text(getResources().getString(textRes), size, bold);
+        return text(UiText.string(getContext(), textRes), size, bold);
     }
 
     private TextView text(String value, int size, boolean bold) {
@@ -512,8 +505,7 @@ final class CommunityProfileGalleryView extends LinearLayout {
         }
         downloadProgressBar.setProgress(downloadProgress);
         int percent = Math.round(downloadProgress / 10f);
-        downloadProgressBar.setContentDescription(getResources().getString(
-                R.string.community_profile_download_progress, percent));
+        downloadProgressBar.setContentDescription(UiText.string(getContext(), R.string.community_profile_download_progress, percent));
     }
 
     static int progressForBytes(long downloadedBytes, long totalBytes) {

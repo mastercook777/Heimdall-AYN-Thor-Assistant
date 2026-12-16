@@ -18,6 +18,7 @@ final class AppLanguageManager {
     static final String LANGUAGE_SYSTEM = "";
     static final String LANGUAGE_ENGLISH = "en";
     static final String LANGUAGE_SIMPLIFIED_CHINESE = "zh-CN";
+    static final String LANGUAGE_TRADITIONAL_CHINESE = "zh-TW";
 
     private static final String PREFS = "heimdall_app_language";
     private static final String KEY_LANGUAGE_TAG = "language_tag";
@@ -48,6 +49,7 @@ final class AppLanguageManager {
         if (normalized.equals(currentLanguage(activity))) {
             return;
         }
+        LanguagePacks.select(activity, normalized);
         if (Build.VERSION.SDK_INT >= 33) {
             LocaleManager manager = activity.getSystemService(LocaleManager.class);
             if (manager != null) {
@@ -77,13 +79,7 @@ final class AppLanguageManager {
             return LANGUAGE_SYSTEM;
         }
         Locale locale = Locale.forLanguageTag(languageTag);
-        if ("zh".equalsIgnoreCase(locale.getLanguage())) {
-            return LANGUAGE_SIMPLIFIED_CHINESE;
-        }
-        if ("en".equalsIgnoreCase(locale.getLanguage())) {
-            return LANGUAGE_ENGLISH;
-        }
-        return LANGUAGE_SYSTEM;
+        return locale.getLanguage().isEmpty() ? LANGUAGE_SYSTEM : LanguagePack.canonicalTag(locale);
     }
 
     @SuppressWarnings("deprecation")

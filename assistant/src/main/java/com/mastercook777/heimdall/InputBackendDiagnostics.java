@@ -66,7 +66,7 @@ public final class InputBackendDiagnostics {
         UinputOpenProbe probe = runUinputOpenProbe();
         String route = recommend(context, accessibility, ShizukuNativeController.isReady(), shizukuPackage != null,
                 suPath != null, uinputExists, uinputWritable);
-        String notDetected = context.getString(R.string.diagnostic_not_detected);
+        String notDetected = UiText.string(context, R.string.diagnostic_not_detected);
         return new Snapshot(accessibility, shizukuPackage != null, nonEmpty(shizukuPackage, notDetected),
                 suPath != null, nonEmpty(suPath, notDetected), uinputExists, uinputReadable,
                 uinputWritable, probe.ok, probe.message, route);
@@ -75,23 +75,23 @@ public final class InputBackendDiagnostics {
     private static String recommend(Context context, boolean accessibility, boolean shizukuReady, boolean shizukuInstalled,
             boolean su, boolean uinputExists, boolean uinputWritable) {
         if (shizukuReady) {
-            return context.getString(R.string.diagnostic_route_shizuku);
+            return UiText.string(context, R.string.diagnostic_route_shizuku);
         }
         if (uinputWritable) {
-            return context.getString(R.string.diagnostic_route_uinput);
+            return UiText.string(context, R.string.diagnostic_route_uinput);
         }
         if (su && uinputExists) {
             return uinputWritable
-                    ? context.getString(R.string.diagnostic_route_root_ready)
-                    : context.getString(R.string.diagnostic_route_root_permission);
+                    ? UiText.string(context, R.string.diagnostic_route_root_ready)
+                    : UiText.string(context, R.string.diagnostic_route_root_permission);
         }
         if (shizukuInstalled) {
-            return context.getString(R.string.diagnostic_route_start_shizuku);
+            return UiText.string(context, R.string.diagnostic_route_start_shizuku);
         }
         if (accessibility) {
-            return context.getString(R.string.diagnostic_route_accessibility);
+            return UiText.string(context, R.string.diagnostic_route_accessibility);
         }
-        return context.getString(R.string.diagnostic_route_enable_accessibility);
+        return UiText.string(context, R.string.diagnostic_route_enable_accessibility);
     }
 
     private static String findInstalledPackage(Context context, String[] packageNames) {

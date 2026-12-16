@@ -259,3 +259,6 @@ result. The workflow's post-publish checksum gate proves byte identity, but it
 does not claim device installation on the owner's behalf.
 
 Record build/static evidence separately from owner-operated Thor acceptance.
+
+Use [Online delivery V1](ONLINE_DELIVERY_V1.md) to verify CNB availability
+and maintain the in-app Alpha update manifest and language catalogs.

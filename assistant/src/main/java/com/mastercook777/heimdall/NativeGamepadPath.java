@@ -117,10 +117,10 @@ public final class NativeGamepadPath {
     public static String statusLabel(Context context, boolean shizukuReady) {
         Device device = resolveController();
         if (device == null) {
-            return context.getString(R.string.controller_status_not_found);
+            return UiText.string(context, R.string.controller_status_not_found);
         }
         if (shizukuReady) {
-            return context.getString(R.string.controller_status_connected_shizuku, device.name);
+            return UiText.string(context, R.string.controller_status_connected_shizuku, device.name);
         }
         return context.getString(device.writable ? R.string.controller_status_connected
                 : R.string.controller_status_not_writable, device.name);
@@ -133,7 +133,7 @@ public final class NativeGamepadPath {
     public static String debugLabel(Context context, boolean shizukuReady) {
         List<Device> devices = resolveControllerCandidates();
         if (devices.isEmpty()) {
-            return context.getString(R.string.controller_status_not_found);
+            return UiText.string(context, R.string.controller_status_not_found);
         }
         StringBuilder builder = new StringBuilder();
         for (Device device : devices) {
@@ -144,10 +144,10 @@ public final class NativeGamepadPath {
                     .append("  right=").append(device.axisLabel());
             if (shizukuReady) {
                 builder.append(device.readable && device.writable
-                        ? " / " + context.getString(R.string.controller_debug_direct_access)
-                        : " / " + context.getString(R.string.controller_debug_shizuku_access));
+                        ? " / " + UiText.string(context, R.string.controller_debug_direct_access)
+                        : " / " + UiText.string(context, R.string.controller_debug_shizuku_access));
             } else {
-                builder.append(" / ").append(context.getString(R.string.controller_debug_access_flags,
+                builder.append(" / ").append(UiText.string(context, R.string.controller_debug_access_flags,
                         yesNo(context, device.readable), yesNo(context, device.writable)));
             }
         }
@@ -161,20 +161,20 @@ public final class NativeGamepadPath {
     public static String permissionHint(Context context, boolean shizukuReady) {
         Device device = resolveController();
         if (device == null) {
-            return context.getString(R.string.controller_hint_not_found);
+            return UiText.string(context, R.string.controller_hint_not_found);
         }
         String identity = device.name + " (" + device.axisLabel() + ")";
         if (device.readable && device.writable) {
-            return context.getString(R.string.controller_hint_direct_ready, identity);
+            return UiText.string(context, R.string.controller_hint_direct_ready, identity);
         }
         if (shizukuReady) {
-            return context.getString(R.string.controller_hint_shizuku_ready, identity);
+            return UiText.string(context, R.string.controller_hint_shizuku_ready, identity);
         }
         int permissionId = !device.readable && !device.writable
                 ? R.string.controller_permission_read_write
                 : (!device.readable ? R.string.controller_permission_read
                 : R.string.controller_permission_write);
-        return context.getString(R.string.controller_hint_permission_required,
+        return UiText.string(context, R.string.controller_hint_permission_required,
                 identity, context.getString(permissionId));
     }
 

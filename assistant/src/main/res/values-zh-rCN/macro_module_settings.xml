@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="macro_settings_module_tab">模块 %1$d</string>
+    <string name="macro_settings_range_single">宏 %1$d</string>
+    <string name="macro_settings_range_span">宏 %1$d–%2$d</string>
+    <string name="macro_settings_preview">按键预览</string>
+    <string name="macro_settings_preview_size">%1$d 列 × %2$d 行</string>
+    <string name="macro_settings_range_title">显示哪些宏</string>
+    <string name="macro_settings_arrangement_title">按键排列</string>
+    <string name="macro_settings_mapping_title">映射保护</string>
+    <string name="macro_settings_empty_title">当前布局还没有宏模块</string>
+    <string name="macro_settings_empty_hint">在布局编辑器添加宏模块后，就可以在这里调整它显示的按键。</string>
+    <string name="macro_settings_open_layout">打开布局编辑器</string>
+    <string name="macro_settings_pending">有未保存的更改</string>
+    <string name="macro_settings_leave_title">宏设置有未保存的更改</string>
+    <string name="macro_settings_leave_hint">离开会放弃这次修改，已保存的模块设置会继续生效。</string>
+    <string name="macro_settings_discard_and_return">放弃并返回</string>
+    <string name="macro_settings_layout_changed">布局已变化，请重新打开宏按键设置再保存。</string>
+    <string name="macro_settings_picker_module">当前模块</string>
+    <string name="macro_settings_picker_all">全部宏</string>
+</resources>

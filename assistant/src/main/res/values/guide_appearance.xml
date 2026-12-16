@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="guide_ask_welcome_art" type="drawable">@mipmap/ic_launcher</item>
+    <item name="guide_ask_avatar" type="drawable">@mipmap/ic_launcher</item>
+</resources>
