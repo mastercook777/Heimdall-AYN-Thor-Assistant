@@ -3,17 +3,22 @@ package com.mastercook777.heimdall;
 import android.content.res.ColorStateList;
 import android.os.Build;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
-import android.widget.CheckBox;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
+
+import org.json.JSONException;
 
 import java.util.Locale;
 
 final class TouchpadSettingsController {
     interface Host {
         TouchpadSettings draft();
+        TouchpadSettings saved();
         String mode();
         void setMode(String mode);
         boolean advancedVisible();
@@ -26,6 +31,11 @@ final class TouchpadSettingsController {
 
     private final AssistantActivity activity;
     private final Host host;
+    private LinearLayout modeList;
+    private ScrollView tuningScroll;
+    private TextView draftStatus;
+    private Button saveAction;
+    private boolean dirty;
     private SliderInput sensitivityInput;
     private SliderInput intervalInput;
     private SliderInput minDeltaInput;
@@ -48,18 +58,63 @@ final class TouchpadSettingsController {
     private SliderInput relativeMouseSensitivityInput;
     private SliderInput relativeMouseMaxOutputInput;
     private SliderInput relativeMousePulseInput;
-    private CheckBox relativeMouseInvertYInput;
+    private SettingsSwitch relativeMouseInvertYInput;
     private String relativeMouseAcceleration;
     private SliderInput virtualMouseSensitivityInput;
     private SliderInput virtualMouseScrollInput;
-    private CheckBox virtualMouseInvertYInput;
-    private CheckBox virtualMouseGesturesEnabledInput;
-    private CheckBox virtualMouseMiddleClickGestureEnabledInput;
-    private CheckBox virtualMouseFullGestureAreaInput;
+    private SettingsSwitch virtualMouseInvertYInput;
+    private SettingsSwitch virtualMouseGesturesEnabledInput;
+    private SettingsSwitch virtualMouseMiddleClickGestureEnabledInput;
+    private SettingsSwitch virtualMouseFullGestureAreaInput;
 
     TouchpadSettingsController(AssistantActivity activity, Host host) {
         this.activity = activity;
         this.host = host;
+    }
+
+    void attachPanel(FrameLayout frame, ScrollView tuningScroll, String profileName) {
+        this.tuningScroll = tuningScroll;
+        saveAction = null;
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(14), dp(7), dp(11), dp(3));
+        frame.addView(panel, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout header = new LinearLayout(activity);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setMinimumHeight(dp(34));
+        panel.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        header.addView(LibraryPageUi.label(activity,
+                UiText.string(activity, R.string.settings_category_controls),
+                HeimdallUi.TYPE_EDITOR_TITLE, true), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView scope = LibraryPageUi.label(activity,
+                UiText.string(activity, R.string.home_layout_profile_scope, profileName),
+                HeimdallUi.TYPE_HELP, false);
+        scope.setGravity(Gravity.END);
+        scope.setMaxLines(2);
+        scope.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        scope.setTextColor(HeimdallUi.mutedTextColor(activity));
+        header.addView(scope, new LinearLayout.LayoutParams(0, -2, 1));
+
+        LinearLayout workspace = new LinearLayout(activity);
+        panel.addView(workspace, new LinearLayout.LayoutParams(-1, 0, 1));
+        ScrollView menu = new ScrollView(activity);
+        menu.setVerticalScrollBarEnabled(false);
+        menu.setPadding(0, 0, dp(8), 0);
+        workspace.addView(menu, new LinearLayout.LayoutParams(0, -1, 1));
+        modeList = new LinearLayout(activity);
+        modeList.setOrientation(LinearLayout.VERTICAL);
+        menu.addView(modeList, new ScrollView.LayoutParams(-1, -2));
+        View divider = new View(activity);
+        divider.setBackgroundColor(HeimdallUi.componentColors(activity).structuralDivider);
+        divider.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        workspace.addView(divider, new LinearLayout.LayoutParams(dp(1), -1));
+        workspace.addView(tuningScroll, new LinearLayout.LayoutParams(0, -1, 2));
+    }
+
+    void bindSaveAction(Button save) {
+        saveAction = save;
+        showDraftStatus(dirty);
     }
 
     void populate(LinearLayout content) {
@@ -67,24 +122,27 @@ final class TouchpadSettingsController {
         TouchpadSettings draft = host.draft();
         String mode = TouchpadSettings.normalizeMode(draft.mode);
         host.setMode(mode);
+        populateModes();
 
-        LinearLayout row = actionRow(content);
-        row.addView(modeButton(activity.getString(R.string.touch_mode_compatible),
-                TouchpadSettings.MODE_TOUCH_DRAG));
-        row.addView(modeButton(activity.getString(R.string.touch_mode_precision_aim),
-                TouchpadSettings.MODE_RELATIVE_MOUSE));
-        row = actionRow(content);
-        row.addView(modeButton(activity.getString(R.string.touch_mode_virtual_right_stick),
-                TouchpadSettings.MODE_RIGHT_STICK));
-        row.addView(modeButton(activity.getString(R.string.touch_mode_enhanced),
-                TouchpadSettings.MODE_SHIZUKU_TOUCH));
-        row = actionRow(content);
-        row.addView(modeButton(activity.getString(R.string.touch_mode_virtual_mouse),
-                TouchpadSettings.MODE_VIRTUAL_MOUSE));
-
-        if (!host.relativeMouseBackendAvailable()) {
-            addHelp(content, activity.getString(R.string.touch_precision_requires_controller));
+        LinearLayout heading = new LinearLayout(activity);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.setMinimumHeight(dp(30));
+        content.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        heading.addView(LibraryPageUi.label(activity, localizedModeLabel(activity, mode),
+                15, true), new LinearLayout.LayoutParams(0, -2, 2));
+        draftStatus = LibraryPageUi.label(activity, "", HeimdallUi.TYPE_HELP, false);
+        draftStatus.setGravity(Gravity.END);
+        draftStatus.setTextColor(HeimdallUi.componentColors(activity).gridDraftWarning);
+        draftStatus.setSingleLine(true);
+        heading.addView(draftStatus, new LinearLayout.LayoutParams(0, -2, 1));
+        String savedMode = TouchpadSettings.normalizeMode(host.saved().mode);
+        if (!mode.equals(savedMode)) {
+            addLabel(content, UiText.string(activity, R.string.controls_effective_mode,
+                    localizedModeLabel(activity, savedMode)));
         }
+        int unavailable = modeUnavailableReason(mode);
+        if (unavailable != 0) addHelp(content, UiText.string(activity, unavailable));
+
         if (TouchpadSettings.MODE_VIRTUAL_MOUSE.equals(mode)) {
             populateVirtualMouse(content, draft);
         } else if (TouchpadSettings.MODE_RELATIVE_MOUSE.equals(mode)) {
@@ -96,158 +154,175 @@ final class TouchpadSettingsController {
         } else if (TouchpadSettings.MODE_TOUCH_DRAG.equals(mode)) {
             populateCompatibleTouch(content, draft);
         } else {
-            addHelp(content, activity.getString(R.string.touch_no_extra_tuning,
+            addHelp(content, UiText.string(activity, R.string.touch_no_extra_tuning,
                     localizedModeLabel(activity, mode)));
         }
+        updateDraftStatus();
     }
 
     private void populateVirtualMouse(LinearLayout content, TouchpadSettings draft) {
         virtualMouseSensitivityInput = slider(content,
-                activity.getString(R.string.touch_virtual_mouse_sensitivity),
+                UiText.string(activity, R.string.touch_virtual_mouse_sensitivity),
                 0.2f, 4f, draft.virtualMouseSensitivity, 10, "x");
-        virtualMouseInvertYInput = checkBox(content,
+        virtualMouseInvertYInput = settingSwitch(content,
                 R.string.touch_invert_vertical, draft.virtualMouseInvertY);
-        virtualMouseGesturesEnabledInput = checkBox(content,
+        virtualMouseGesturesEnabledInput = settingSwitch(content,
                 R.string.touch_virtual_mouse_gestures_enabled,
                 draft.virtualMouseGesturesEnabled);
+        LinearLayout gestureOptions = new LinearLayout(activity);
+        gestureOptions.setOrientation(LinearLayout.VERTICAL);
+        content.addView(gestureOptions, new LinearLayout.LayoutParams(-1, -2));
         virtualMouseGesturesEnabledInput.setOnCheckedChangeListener((button, checked) -> {
-            applyInputs();
-            host.refresh();
+            if (!checked) host.setAdvancedVisible(false);
+            updateDraftStatus();
+            populateVirtualMouseGestureOptions(gestureOptions, draft);
         });
+        populateVirtualMouseGestureOptions(gestureOptions, draft);
+    }
+
+    private void populateVirtualMouseGestureOptions(LinearLayout content, TouchpadSettings draft) {
+        virtualMouseMiddleClickGestureEnabledInput = null;
+        virtualMouseScrollInput = null;
+        virtualMouseFullGestureAreaInput = null;
+        content.removeAllViews();
         if (draft.virtualMouseGesturesEnabled) {
-            virtualMouseMiddleClickGestureEnabledInput = checkBox(content,
-                    R.string.touch_virtual_mouse_middle_click_gesture,
-                    draft.virtualMouseMiddleClickGestureEnabled);
-            virtualMouseScrollInput = slider(content,
-                    activity.getString(R.string.touch_virtual_mouse_scroll),
-                    16f, 96f, draft.virtualMouseScrollDistance, 1, "px");
-            virtualMouseFullGestureAreaInput = checkBox(content,
-                    R.string.touch_virtual_mouse_full_gesture_area,
-                    draft.virtualMouseFullGestureArea);
-            addHelp(content, activity.getString(
-                    R.string.touch_virtual_mouse_full_gesture_area_help));
-            addHelp(content, activity.getString(R.string.touch_virtual_mouse_help));
+            addAdvancedToggle(content, () -> populateVirtualMouseGestureOptions(content, draft));
+            if (host.advancedVisible()) {
+                virtualMouseMiddleClickGestureEnabledInput = settingSwitch(content,
+                        R.string.touch_virtual_mouse_middle_click_gesture,
+                        draft.virtualMouseMiddleClickGestureEnabled);
+                virtualMouseScrollInput = slider(content,
+                        UiText.string(activity, R.string.touch_virtual_mouse_scroll),
+                        16f, 96f, draft.virtualMouseScrollDistance, 1, "px");
+                virtualMouseFullGestureAreaInput = settingSwitch(content,
+                        R.string.touch_virtual_mouse_full_gesture_area,
+                        draft.virtualMouseFullGestureArea);
+                addHelp(content, UiText.string(activity,
+                        R.string.touch_virtual_mouse_full_gesture_area_help));
+                addHelp(content, UiText.string(activity, R.string.touch_virtual_mouse_help));
+            }
         } else {
-            addHelp(content, activity.getString(
+            addHelp(content, UiText.string(activity,
                     R.string.touch_virtual_mouse_gestures_disabled_help));
         }
     }
 
     private void populateRelativeMouse(LinearLayout content, TouchpadSettings draft) {
         relativeMouseSensitivityInput = slider(content,
-                activity.getString(R.string.touch_aim_sensitivity),
+                UiText.string(activity, R.string.touch_aim_sensitivity),
                 0.2f, 4f, draft.relativeMouseSensitivity, 10, "x");
         relativeMouseMaxOutputInput = slider(content,
-                activity.getString(R.string.touch_max_output),
+                UiText.string(activity, R.string.touch_max_output),
                 10f, 100f, Math.round(draft.relativeMouseMaxOutputPercent * 100f), 1, "%");
-        addLabel(content, activity.getString(R.string.touch_response_curve));
+        addLabel(content, UiText.string(activity, R.string.touch_response_curve));
         relativeMouseAcceleration = TouchpadSettings.normalizeRelativeMouseAcceleration(
                 draft.relativeMouseAcceleration);
         LinearLayout row = actionRow(content);
-        row.addView(accelerationButton(activity.getString(R.string.touch_curve_off),
+        row.addView(accelerationButton(UiText.string(activity, R.string.touch_curve_off),
                 TouchpadSettings.RELATIVE_MOUSE_ACCELERATION_OFF));
-        row.addView(accelerationButton(activity.getString(R.string.touch_curve_gentle),
+        row.addView(accelerationButton(UiText.string(activity, R.string.touch_curve_gentle),
                 TouchpadSettings.RELATIVE_MOUSE_ACCELERATION_LOW));
-        row.addView(accelerationButton(activity.getString(R.string.touch_curve_balanced),
+        row.addView(accelerationButton(UiText.string(activity, R.string.touch_curve_balanced),
                 TouchpadSettings.RELATIVE_MOUSE_ACCELERATION_MEDIUM));
-        row.addView(accelerationButton(activity.getString(R.string.touch_curve_fast),
+        row.addView(accelerationButton(UiText.string(activity, R.string.touch_curve_fast),
                 TouchpadSettings.RELATIVE_MOUSE_ACCELERATION_HIGH));
-        relativeMouseInvertYInput = checkBox(content,
+        relativeMouseInvertYInput = settingSwitch(content,
                 R.string.touch_invert_vertical, draft.relativeMouseInvertY);
         addAdvancedToggle(content);
         if (host.advancedVisible()) {
             relativeMousePulseInput = slider(content,
-                    activity.getString(R.string.touch_response_duration),
+                    UiText.string(activity, R.string.touch_response_duration),
                     8f, 24f, draft.relativeMousePulseDurationMs, 1, "ms");
         }
-        addHelp(content, activity.getString(R.string.touch_precision_help));
+        addHelp(content, UiText.string(activity, R.string.touch_precision_help));
     }
 
     private void populateRightStick(LinearLayout content, TouchpadSettings draft) {
         rightStickCenterMode = TouchpadSettings.normalizeRightStickCenterMode(
                 draft.rightStickCenterMode);
-        addLabel(content, activity.getString(R.string.touch_stick_center));
-        LinearLayout row = actionRow(content);
-        row.addView(centerModeButton(activity.getString(R.string.touch_center_dynamic),
-                TouchpadSettings.RIGHT_STICK_CENTER_FLOAT));
-        row.addView(centerModeButton(activity.getString(R.string.touch_center_fixed),
-                TouchpadSettings.RIGHT_STICK_CENTER_STATIC));
         rightStickSensitivityInput = slider(content,
-                activity.getString(R.string.touch_sensitivity),
+                UiText.string(activity, R.string.touch_sensitivity),
                 0.2f, 4f, draft.rightStickSensitivity, 10, "x");
         rightStickDeadzoneInput = slider(content,
-                activity.getString(R.string.touch_deadzone),
+                UiText.string(activity, R.string.touch_deadzone),
                 0f, 40f, Math.round(draft.rightStickDeadzone * 100f), 1, "%");
         rightStickCurveInput = slider(content,
-                activity.getString(R.string.touch_feel_curve),
+                UiText.string(activity, R.string.touch_feel_curve),
                 0.5f, 3f, draft.rightStickCurve, 10, "");
         rightStickMaxInput = slider(content,
-                activity.getString(R.string.touch_max_output),
+                UiText.string(activity, R.string.touch_max_output),
                 10f, 100f, Math.round(draft.rightStickMaxOutput * 100f), 1, "%");
+        addLabel(content, UiText.string(activity, R.string.touch_stick_center));
+        LinearLayout row = actionRow(content);
+        row.addView(centerModeButton(UiText.string(activity, R.string.touch_center_dynamic),
+                TouchpadSettings.RIGHT_STICK_CENTER_FLOAT));
+        row.addView(centerModeButton(UiText.string(activity, R.string.touch_center_fixed),
+                TouchpadSettings.RIGHT_STICK_CENTER_STATIC));
         addAdvancedToggle(content);
         if (host.advancedVisible()) {
             rightStickRadiusInput = slider(content,
-                    activity.getString(R.string.touch_operation_radius),
+                    UiText.string(activity, R.string.touch_operation_radius),
                     18f, 80f, Math.round(draft.rightStickRadius * 100f), 1, "%");
             rightStickRecenterInput = slider(content,
-                    activity.getString(R.string.touch_recenter_strength),
+                    UiText.string(activity, R.string.touch_recenter_strength),
                     1f, 8f, draft.rightStickRecenterBursts, 1, "");
             intervalInput = slider(content,
-                    activity.getString(R.string.touch_response_interval),
+                    UiText.string(activity, R.string.touch_response_interval),
                     0f, 80f, draft.intervalMs, 1, "ms");
         }
-        addHelp(content, activity.getString(R.string.touch_right_stick_help));
+        addHelp(content, UiText.string(activity, R.string.touch_right_stick_help));
     }
 
     private void populateEnhancedTouch(LinearLayout content, TouchpadSettings draft) {
         shizukuSensitivityXInput = slider(content,
-                activity.getString(R.string.touch_horizontal_sensitivity),
+                UiText.string(activity, R.string.touch_horizontal_sensitivity),
                 0.2f, 12f, draft.shizukuTouchSensitivityX, 10, "x");
         shizukuSensitivityYInput = slider(content,
-                activity.getString(R.string.touch_vertical_sensitivity),
+                UiText.string(activity, R.string.touch_vertical_sensitivity),
                 0.2f, 12f, draft.shizukuTouchSensitivityY, 10, "x");
         shizukuSmoothingInput = slider(content,
-                activity.getString(R.string.touch_smoothing),
+                UiText.string(activity, R.string.touch_smoothing),
                 0f, 90f, Math.round(draft.shizukuTouchSmoothing * 100f), 1, "%");
         addAdvancedToggle(content);
         if (host.advancedVisible()) {
             shizukuFrameInput = slider(content,
-                    activity.getString(R.string.touch_response_interval),
+                    UiText.string(activity, R.string.touch_response_interval),
                     4f, 33f, draft.shizukuTouchFrameMs, 1, "ms");
             shizukuMinDeltaInput = slider(content,
-                    activity.getString(R.string.touch_minimum_movement),
+                    UiText.string(activity, R.string.touch_minimum_movement),
                     0f, 20f, draft.shizukuTouchMinDelta, 10, "px");
             shizukuCurveInput = slider(content,
-                    activity.getString(R.string.touch_feel_curve),
+                    UiText.string(activity, R.string.touch_feel_curve),
                     0.5f, 3f, draft.shizukuTouchCurve, 10, "");
-            anchorXInput = slider(content, activity.getString(R.string.touch_start_x),
+            anchorXInput = slider(content, UiText.string(activity, R.string.touch_start_x),
                     5f, 95f, Math.round(draft.anchorX * 100f), 1, "%");
-            anchorYInput = slider(content, activity.getString(R.string.touch_start_y),
+            anchorYInput = slider(content, UiText.string(activity, R.string.touch_start_y),
                     5f, 95f, Math.round(draft.anchorY * 100f), 1, "%");
         }
-        addHelp(content, activity.getString(R.string.touch_enhanced_help));
+        addHelp(content, UiText.string(activity, R.string.touch_enhanced_help));
     }
 
     private void populateCompatibleTouch(LinearLayout content, TouchpadSettings draft) {
-        sensitivityInput = slider(content, activity.getString(R.string.touch_sensitivity),
+        sensitivityInput = slider(content, UiText.string(activity, R.string.touch_sensitivity),
                 0.2f, 12f, draft.sensitivity, 10, "x");
         addAdvancedToggle(content);
         if (host.advancedVisible()) {
-            intervalInput = slider(content, activity.getString(R.string.touch_response_interval),
+            intervalInput = slider(content, UiText.string(activity, R.string.touch_response_interval),
                     0f, 160f, draft.intervalMs, 1, "ms");
-            minDeltaInput = slider(content, activity.getString(R.string.touch_minimum_movement),
+            minDeltaInput = slider(content, UiText.string(activity, R.string.touch_minimum_movement),
                     0f, 20f, draft.minDelta, 10, "px");
-            anchorXInput = slider(content, activity.getString(R.string.touch_start_x),
+            anchorXInput = slider(content, UiText.string(activity, R.string.touch_start_x),
                     5f, 95f, Math.round(draft.anchorX * 100f), 1, "%");
-            anchorYInput = slider(content, activity.getString(R.string.touch_start_y),
+            anchorYInput = slider(content, UiText.string(activity, R.string.touch_start_y),
                     5f, 95f, Math.round(draft.anchorY * 100f), 1, "%");
-            strokeInput = slider(content, activity.getString(R.string.touch_press_duration),
+            strokeInput = slider(content, UiText.string(activity, R.string.touch_press_duration),
                     1f, 80f, draft.strokeMs, 1, "ms");
         }
-        addHelp(content, activity.getString(R.string.touch_compatible_help));
+        addHelp(content, UiText.string(activity, R.string.touch_compatible_help));
     }
 
     void selectMode(String mode) {
+        if (mode.equals(host.mode())) return;
         if (!host.modeAvailable(mode)) {
             int message = TouchpadSettings.MODE_RELATIVE_MOUSE.equals(mode)
                     ? R.string.action_controller_enhancement_required
@@ -260,6 +335,8 @@ final class TouchpadSettingsController {
         applyInputs();
         host.draft().mode = mode;
         host.setMode(TouchpadSettings.normalizeMode(mode));
+        host.setAdvancedVisible(false);
+        if (tuningScroll != null) tuningScroll.scrollTo(0, 0);
         host.refresh();
     }
 
@@ -267,31 +344,31 @@ final class TouchpadSettingsController {
         TouchpadSettings draft = host.draft();
         if (host.mode() != null) draft.mode = host.mode();
         if (rightStickCenterMode != null) draft.rightStickCenterMode = rightStickCenterMode;
-        if (sensitivityInput != null) draft.sensitivity = sensitivityInput.floatValue();
-        if (intervalInput != null) draft.intervalMs = intervalInput.intValue();
-        if (minDeltaInput != null) draft.minDelta = minDeltaInput.floatValue();
-        if (anchorXInput != null) draft.anchorX = anchorXInput.floatValue() / 100f;
-        if (anchorYInput != null) draft.anchorY = anchorYInput.floatValue() / 100f;
-        if (strokeInput != null) draft.strokeMs = strokeInput.intValue();
-        if (shizukuSensitivityXInput != null) draft.shizukuTouchSensitivityX = shizukuSensitivityXInput.floatValue();
-        if (shizukuSensitivityYInput != null) draft.shizukuTouchSensitivityY = shizukuSensitivityYInput.floatValue();
-        if (shizukuFrameInput != null) draft.shizukuTouchFrameMs = shizukuFrameInput.intValue();
-        if (shizukuMinDeltaInput != null) draft.shizukuTouchMinDelta = shizukuMinDeltaInput.floatValue();
-        if (shizukuCurveInput != null) draft.shizukuTouchCurve = shizukuCurveInput.floatValue();
-        if (shizukuSmoothingInput != null) draft.shizukuTouchSmoothing = shizukuSmoothingInput.floatValue() / 100f;
-        if (rightStickSensitivityInput != null) draft.rightStickSensitivity = rightStickSensitivityInput.floatValue();
-        if (rightStickDeadzoneInput != null) draft.rightStickDeadzone = rightStickDeadzoneInput.floatValue() / 100f;
-        if (rightStickCurveInput != null) draft.rightStickCurve = rightStickCurveInput.floatValue();
-        if (rightStickMaxInput != null) draft.rightStickMaxOutput = rightStickMaxInput.floatValue() / 100f;
-        if (rightStickRadiusInput != null) draft.rightStickRadius = rightStickRadiusInput.floatValue() / 100f;
-        if (rightStickRecenterInput != null) draft.rightStickRecenterBursts = rightStickRecenterInput.intValue();
-        if (relativeMouseSensitivityInput != null) draft.relativeMouseSensitivity = relativeMouseSensitivityInput.floatValue();
-        if (relativeMouseMaxOutputInput != null) draft.relativeMouseMaxOutputPercent = relativeMouseMaxOutputInput.floatValue() / 100f;
-        if (relativeMousePulseInput != null) draft.relativeMousePulseDurationMs = relativeMousePulseInput.intValue();
+        if (edited(sensitivityInput)) draft.sensitivity = sensitivityInput.floatValue();
+        if (edited(intervalInput)) draft.intervalMs = intervalInput.intValue();
+        if (edited(minDeltaInput)) draft.minDelta = minDeltaInput.floatValue();
+        if (edited(anchorXInput)) draft.anchorX = anchorXInput.floatValue() / 100f;
+        if (edited(anchorYInput)) draft.anchorY = anchorYInput.floatValue() / 100f;
+        if (edited(strokeInput)) draft.strokeMs = strokeInput.intValue();
+        if (edited(shizukuSensitivityXInput)) draft.shizukuTouchSensitivityX = shizukuSensitivityXInput.floatValue();
+        if (edited(shizukuSensitivityYInput)) draft.shizukuTouchSensitivityY = shizukuSensitivityYInput.floatValue();
+        if (edited(shizukuFrameInput)) draft.shizukuTouchFrameMs = shizukuFrameInput.intValue();
+        if (edited(shizukuMinDeltaInput)) draft.shizukuTouchMinDelta = shizukuMinDeltaInput.floatValue();
+        if (edited(shizukuCurveInput)) draft.shizukuTouchCurve = shizukuCurveInput.floatValue();
+        if (edited(shizukuSmoothingInput)) draft.shizukuTouchSmoothing = shizukuSmoothingInput.floatValue() / 100f;
+        if (edited(rightStickSensitivityInput)) draft.rightStickSensitivity = rightStickSensitivityInput.floatValue();
+        if (edited(rightStickDeadzoneInput)) draft.rightStickDeadzone = rightStickDeadzoneInput.floatValue() / 100f;
+        if (edited(rightStickCurveInput)) draft.rightStickCurve = rightStickCurveInput.floatValue();
+        if (edited(rightStickMaxInput)) draft.rightStickMaxOutput = rightStickMaxInput.floatValue() / 100f;
+        if (edited(rightStickRadiusInput)) draft.rightStickRadius = rightStickRadiusInput.floatValue() / 100f;
+        if (edited(rightStickRecenterInput)) draft.rightStickRecenterBursts = rightStickRecenterInput.intValue();
+        if (edited(relativeMouseSensitivityInput)) draft.relativeMouseSensitivity = relativeMouseSensitivityInput.floatValue();
+        if (edited(relativeMouseMaxOutputInput)) draft.relativeMouseMaxOutputPercent = relativeMouseMaxOutputInput.floatValue() / 100f;
+        if (edited(relativeMousePulseInput)) draft.relativeMousePulseDurationMs = relativeMousePulseInput.intValue();
         if (relativeMouseInvertYInput != null) draft.relativeMouseInvertY = relativeMouseInvertYInput.isChecked();
         if (relativeMouseAcceleration != null) draft.relativeMouseAcceleration = TouchpadSettings.normalizeRelativeMouseAcceleration(relativeMouseAcceleration);
-        if (virtualMouseSensitivityInput != null) draft.virtualMouseSensitivity = virtualMouseSensitivityInput.floatValue();
-        if (virtualMouseScrollInput != null) draft.virtualMouseScrollDistance = virtualMouseScrollInput.floatValue();
+        if (edited(virtualMouseSensitivityInput)) draft.virtualMouseSensitivity = virtualMouseSensitivityInput.floatValue();
+        if (edited(virtualMouseScrollInput)) draft.virtualMouseScrollDistance = virtualMouseScrollInput.floatValue();
         if (virtualMouseInvertYInput != null) draft.virtualMouseInvertY = virtualMouseInvertYInput.isChecked();
         if (virtualMouseGesturesEnabledInput != null) {
             draft.virtualMouseGesturesEnabled = virtualMouseGesturesEnabledInput.isChecked();
@@ -323,35 +400,83 @@ final class TouchpadSettingsController {
 
     static String localizedModeLabel(AssistantActivity activity, String mode) {
         String normalized = TouchpadSettings.normalizeMode(mode);
-        if (TouchpadSettings.MODE_RELATIVE_MOVE.equals(normalized)) return activity.getString(R.string.touch_mode_relative_move);
-        if (TouchpadSettings.MODE_MOUSE_POINTER.equals(normalized)) return activity.getString(R.string.touch_mode_mouse_pointer);
-        if (TouchpadSettings.MODE_VIRTUAL_MOUSE.equals(normalized)) return activity.getString(R.string.touch_mode_virtual_mouse);
-        if (TouchpadSettings.MODE_RIGHT_STICK.equals(normalized)) return activity.getString(R.string.touch_mode_virtual_right_stick);
-        if (TouchpadSettings.MODE_SHIZUKU_TOUCH.equals(normalized)) return activity.getString(R.string.touch_mode_enhanced);
-        if (TouchpadSettings.MODE_RELATIVE_MOUSE.equals(normalized)) return activity.getString(R.string.touch_mode_precision_aim);
-        return activity.getString(R.string.touch_mode_compatible);
+        if (TouchpadSettings.MODE_RELATIVE_MOVE.equals(normalized)) return UiText.string(activity, R.string.touch_mode_relative_move);
+        if (TouchpadSettings.MODE_MOUSE_POINTER.equals(normalized)) return UiText.string(activity, R.string.touch_mode_mouse_pointer);
+        if (TouchpadSettings.MODE_VIRTUAL_MOUSE.equals(normalized)) return UiText.string(activity, R.string.touch_mode_virtual_mouse);
+        if (TouchpadSettings.MODE_RIGHT_STICK.equals(normalized)) return UiText.string(activity, R.string.touch_mode_virtual_right_stick);
+        if (TouchpadSettings.MODE_SHIZUKU_TOUCH.equals(normalized)) return UiText.string(activity, R.string.touch_mode_enhanced);
+        if (TouchpadSettings.MODE_RELATIVE_MOUSE.equals(normalized)) return UiText.string(activity, R.string.touch_mode_precision_aim);
+        return UiText.string(activity, R.string.touch_mode_compatible);
     }
 
-    private Button modeButton(String label, String mode) {
-        Button button = editorButton(label, () -> selectMode(mode));
-        HeimdallUi.applyChoiceButton(activity, button, mode.equals(host.mode()));
+    private void populateModes() {
+        modeList.removeAllViews();
+        TextView heading = LibraryPageUi.label(activity,
+                UiText.string(activity, R.string.controls_modes), HeimdallUi.TYPE_HELP, true);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.setTextColor(HeimdallUi.mutedTextColor(activity));
+        modeList.addView(heading, new LinearLayout.LayoutParams(-1, dp(30)));
+        addMode(TouchpadSettings.MODE_TOUCH_DRAG, R.string.controls_mode_compatible_detail);
+        addMode(TouchpadSettings.MODE_RELATIVE_MOUSE, R.string.controls_mode_aim_detail);
+        addMode(TouchpadSettings.MODE_RIGHT_STICK, R.string.controls_mode_stick_detail);
+        addMode(TouchpadSettings.MODE_SHIZUKU_TOUCH, R.string.controls_mode_enhanced_detail);
+        addMode(TouchpadSettings.MODE_VIRTUAL_MOUSE, R.string.controls_mode_mouse_detail);
+    }
+
+    private void addMode(String mode, int detailRes) {
+        boolean selected = mode.equals(host.mode());
+        int unavailable = modeUnavailableReason(mode);
+        String title = localizedModeLabel(activity, mode);
+        String detail = UiText.string(activity, unavailable == 0
+                ? detailRes : R.string.controls_mode_unavailable);
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(48));
+        row.setBackground(LibraryPageUi.feedback(activity));
+        row.setSelected(selected);
+        row.setFocusable(true);
+        row.setOnClickListener(view -> selectMode(mode));
+        row.setEnabled(unavailable == 0);
+        row.setAlpha(unavailable == 0 ? 1f : 0.52f);
+        row.setContentDescription(title + ", " + (unavailable == 0
+                ? detail : UiText.string(activity, unavailable)));
+        modeList.addView(row, new LinearLayout.LayoutParams(-1, -2));
+
+        int accent = HeimdallUi.accent(activity);
+        View indicator = new View(activity);
+        if (selected) indicator.setBackgroundColor(accent);
+        row.addView(indicator, new LinearLayout.LayoutParams(dp(2), dp(36)));
+        LinearLayout labels = new LinearLayout(activity);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setPadding(dp(6), dp(3), dp(1), dp(3));
+        labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView name = LibraryPageUi.label(activity, title, HeimdallUi.TYPE_BODY, selected);
+        if (selected) name.setTextColor(accent);
+        labels.addView(name);
+        TextView description = LibraryPageUi.label(activity, detail, 11, false);
+        description.setTextColor(HeimdallUi.mutedTextColor(activity));
+        labels.addView(description);
+    }
+
+    private int modeUnavailableReason(String mode) {
         if (TouchpadSettings.MODE_RELATIVE_MOUSE.equals(mode)
                 && !host.relativeMouseBackendAvailable()) {
-            disable(button, R.string.touch_precision_requires_controller_description);
+            return R.string.touch_precision_requires_controller_description;
         }
         if (TouchpadSettings.MODE_VIRTUAL_MOUSE.equals(mode)
                 && !host.modeAvailable(mode)) {
-            disable(button, R.string.virtual_mouse_unavailable);
+            return R.string.virtual_mouse_unavailable;
         }
         if (TouchpadSettings.MODE_SHIZUKU_TOUCH.equals(mode)
                 && !host.modeAvailable(mode)) {
-            disable(button, R.string.action_connection_setup_required);
+            return R.string.action_connection_setup_required;
         }
         if (TouchpadSettings.MODE_RIGHT_STICK.equals(mode)
                 && !host.modeAvailable(mode)) {
-            disable(button, R.string.action_controller_enhancement_required);
+            return R.string.action_controller_enhancement_required;
         }
-        return button;
+        return 0;
     }
 
     private Button centerModeButton(String label, String mode) {
@@ -380,14 +505,20 @@ final class TouchpadSettingsController {
     }
 
     private void addAdvancedToggle(LinearLayout content) {
-        LinearLayout row = actionRow(content);
-        row.addView(editorButton(host.advancedVisible()
-                ? activity.getString(R.string.touch_collapse_advanced_tuning)
-                : activity.getString(R.string.touch_advanced_tuning), () -> {
+        addAdvancedToggle(content, host::refresh);
+    }
+
+    private void addAdvancedToggle(LinearLayout content, Runnable refreshOptions) {
+        content.addView(LibraryPageUi.divider(activity));
+        Button toggle = LibraryPageUi.action(activity, host.advancedVisible()
+                ? UiText.string(activity, R.string.touch_collapse_advanced_tuning)
+                : UiText.string(activity, R.string.touch_advanced_tuning), () -> {
             applyInputs();
             host.setAdvancedVisible(!host.advancedVisible());
-            host.refresh();
-        }));
+            refreshOptions.run();
+        });
+        toggle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        content.addView(toggle, new LinearLayout.LayoutParams(-1, dp(42)));
     }
 
     private LinearLayout actionRow(LinearLayout content) {
@@ -413,20 +544,34 @@ final class TouchpadSettingsController {
         content.addView(help, params);
     }
 
-    private CheckBox checkBox(LinearLayout content, int labelRes, boolean checked) {
-        CheckBox input = new CheckBox(activity);
-        input.setText(labelRes);
-        input.setTextSize(12);
-        input.setTextColor(HeimdallUi.textColor(activity));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            input.setButtonTintList(new ColorStateList(
-                    new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
-                    new int[]{HeimdallUi.accent(activity),
-                            HeimdallUi.componentColors(activity).controlUnchecked}));
-        }
+    private SettingsSwitch settingSwitch(LinearLayout content, int labelRes, boolean checked) {
+        SettingsSwitch input = new SettingsSwitch(activity);
+        UiText.setText(input, labelRes);
         input.setChecked(checked);
-        content.addView(input, new LinearLayout.LayoutParams(-1, dp(42)));
+        input.setOnCheckedChangeListener((view, value) -> updateDraftStatus());
+        content.addView(input, new LinearLayout.LayoutParams(-1, -2));
         return input;
+    }
+
+    private void updateDraftStatus() {
+        applyInputs();
+        try {
+            showDraftStatus(!host.draft().toJson().toString().equals(host.saved().toJson().toString()));
+        } catch (JSONException invalidValue) {
+            showDraftStatus(true);
+        }
+    }
+
+    private void showDraftStatus(boolean changed) {
+        if (draftStatus != null) {
+            draftStatus.setText(UiText.string(activity, R.string.controls_draft_status));
+            draftStatus.setVisibility(changed ? View.VISIBLE : View.INVISIBLE);
+        }
+        dirty = changed;
+        if (saveAction != null) {
+            saveAction.setEnabled(changed);
+            saveAction.setAlpha(changed ? 1f : 0.45f);
+        }
     }
 
     private Button editorButton(String label, Runnable action) {
@@ -444,13 +589,18 @@ final class TouchpadSettingsController {
         LinearLayout labelRow = new LinearLayout(activity);
         labelRow.setOrientation(LinearLayout.HORIZONTAL);
         labelRow.setGravity(Gravity.CENTER_VERTICAL);
-        parent.addView(labelRow, new LinearLayout.LayoutParams(-1, dp(28)));
+        parent.addView(labelRow, new LinearLayout.LayoutParams(-1, -2));
         TextView title = HeimdallUi.text(activity, label, 13, HeimdallUi.COLOR_TEXT, true);
-        labelRow.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
+        labelRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         input.valueLabel = HeimdallUi.text(activity, "", 13, HeimdallUi.COLOR_TEXT_MUTED, true);
-        input.valueLabel.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
-        labelRow.addView(input.valueLabel, new LinearLayout.LayoutParams(dp(88), -1));
+        input.valueLabel.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(-2, -2);
+        valueParams.setMarginStart(dp(8));
+        labelRow.addView(input.valueLabel, valueParams);
         input.seekBar = new SeekBar(activity);
+        input.seekBar.setContentDescription(label);
+        input.seekBar.setPaddingRelative(dp(7), input.seekBar.getPaddingTop(),
+                dp(7), input.seekBar.getPaddingBottom());
         input.seekBar.setMax(input.maxUnits - input.minUnits);
         input.seekBar.setProgress(input.currentUnits - input.minUnits);
         styleSeekBar(input.seekBar);
@@ -458,9 +608,21 @@ final class TouchpadSettingsController {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 input.currentUnits = input.minUnits + progress;
                 input.updateLabel();
+                if (!fromUser) return;
+                input.edited = true;
+                if (input.tracking) {
+                    if (!dirty) showDraftStatus(true);
+                } else {
+                    updateDraftStatus();
+                }
             }
-            @Override public void onStartTrackingTouch(SeekBar bar) {}
-            @Override public void onStopTrackingTouch(SeekBar bar) {}
+            @Override public void onStartTrackingTouch(SeekBar bar) {
+                input.tracking = true;
+            }
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                input.tracking = false;
+                updateDraftStatus();
+            }
         });
         input.updateLabel();
         parent.addView(input.seekBar, new LinearLayout.LayoutParams(-1, dp(42)));
@@ -477,14 +639,12 @@ final class TouchpadSettingsController {
         seekBar.setSplitTrack(false);
     }
 
-    private void disable(Button button, int descriptionRes) {
-        button.setEnabled(false);
-        button.setAlpha(0.45f);
-        button.setContentDescription(activity.getString(descriptionRes));
-    }
-
     private int dp(int value) {
         return HeimdallUi.dp(activity, value);
+    }
+
+    private static boolean edited(SliderInput input) {
+        return input != null && input.edited;
     }
 
     private static final class SliderInput {
@@ -493,6 +653,8 @@ final class TouchpadSettingsController {
         final int scale;
         final String suffix;
         int currentUnits;
+        boolean edited;
+        boolean tracking;
         SeekBar seekBar;
         TextView valueLabel;
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_library">攻略庫</string>
+    <string name="guide_continue_reading">繼續閱讀 · %1$s</string>
+    <string name="guide_ask_sender">海姆達爾</string>
+    <string name="guide_ask_starter_screen">看看我卡在哪裡</string>
+    <string name="guide_ask_starter_hint">給我一個不劇透的提示</string>
+    <string name="guide_ask_starter_item">幫我查這個道具</string>
+    <string name="guide_ask_follow_up">為什麼是這一步？</string>
+</resources>

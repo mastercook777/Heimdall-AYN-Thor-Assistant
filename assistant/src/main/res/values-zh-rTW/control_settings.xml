@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="controls_modes">操作方式</string>
+    <string name="controls_mode_compatible_detail">模擬上螢幕觸控</string>
+    <string name="controls_mode_aim_detail">微調準星</string>
+    <string name="controls_mode_stick_detail">以觸控區轉動視角</string>
+    <string name="controls_mode_enhanced_detail">使用 Thor 觸控通道</string>
+    <string name="controls_mode_mouse_detail">控制上螢幕指標</string>
+    <string name="controls_mode_unavailable">暫不可用</string>
+    <string name="controls_draft_status">待儲存</string>
+    <string name="controls_effective_mode">目前生效 · %1$s</string>
+</resources>

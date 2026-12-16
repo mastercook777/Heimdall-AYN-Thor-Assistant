@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_service_title">AI Services</string>
+    <string name="ai_service_summary">Manage model services for Translation and Ask Heimdall.</string>
+    <string name="ai_service_guide">Ask Heimdall</string>
+    <string name="ai_service_shared">Shared</string>
+    <string name="ai_service_separate">Separate</string>
+    <string name="ai_service_local">Local only</string>
+    <string name="ai_service_local_help">Search notes and local text guides in this Profile.</string>
+    <string name="ai_service_shared_help">Use the address and key saved for Translation.</string>
+    <string name="ai_service_optional_model">Guide model (optional)</string>
+    <string name="ai_service_incomplete">Complete the address, model, and key first.</string>
+    <string name="ai_service_text_ready">Text answers verified</string>
+    <string name="ai_service_text_untested">Text answers untested</string>
+    <string name="ai_service_vision_ready">Screen screenshots can be shared with this model</string>
+    <string name="ai_service_vision_ocr">Screen context uses on-device OCR</string>
+    <string name="ai_service_search_public">Sources from local guides and public guide websites</string>
+    <string name="ai_service_search_notice">Web lookup sends the game title and guide search terms to public guide websites.</string>
+    <string name="ai_service_test_text">Test text answers</string>
+    <string name="ai_service_test_vision">Test image input</string>
+    <string name="ai_service_test_help">The optional image test sends a sample color swatch to check image input.</string>
+    <string name="ai_service_test_success">Test passed. Save any changes to the service settings.</string>
+    <string name="ai_service_test_failed">The model did not pass this test. Check the service, key, and model.</string>
+    <string name="guide_ai_image_notice">Questions, relevant guide text, and screen images may be sent to the configured AI service.</string>
+    <string name="guide_ai_text_notice">The configured AI service receives the question, relevant guide excerpts, and screen text recognized on this device.</string>
+    <string name="guide_ai_no_local_evidence">No local guide passage answers this question. Add a text guide or try another question.</string>
+    <string name="ai_service_vision_ask">Ask before sharing the first screenshot with this model</string>
+    <string name="guide_ai_screen_choice_prompt">Send a screenshot or use recognized screen text? Heimdall remembers your choice for this service and model.</string>
+    <string name="guide_ai_screen_send">Send screenshot</string>
+    <string name="guide_ai_screen_ocr">Use screen text only</string>
+    <string name="guide_ai_screen_choice_failed">Could not save the screen sharing choice. Try again.</string>
+    <string name="guide_ai_ocr_answer">Based on text recognized on screen</string>
+</resources>

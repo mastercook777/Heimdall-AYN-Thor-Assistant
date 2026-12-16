@@ -335,10 +335,10 @@ final class QuickMediaController {
             ApplicationInfo info = packages.getApplicationInfo(packageName, 0);
             String label = packages.getApplicationLabel(info).toString().trim();
             return label.isEmpty() || label.equals(packageName)
-                    ? context.getString(R.string.quick_media_unknown_player)
+                    ? UiText.string(context, R.string.quick_media_unknown_player)
                     : label;
         } catch (PackageManager.NameNotFoundException | SecurityException ignored) {
-            return context.getString(R.string.quick_media_unknown_player);
+            return UiText.string(context, R.string.quick_media_unknown_player);
         }
     }
 

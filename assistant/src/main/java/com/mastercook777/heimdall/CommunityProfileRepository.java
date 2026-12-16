@@ -32,6 +32,8 @@ final class CommunityProfileRepository {
     private static final long STALE_DOWNLOAD_MS = 24L * 60L * 60L * 1000L;
     private static final int CONNECT_TIMEOUT_MS = 10_000;
     private static final int READ_TIMEOUT_MS = 25_000;
+    private static final int PRIMARY_CATALOG_CONNECT_TIMEOUT_MS = 4_000;
+    private static final int PRIMARY_CATALOG_READ_TIMEOUT_MS = 6_000;
     private static final int MAX_REDIRECTS = 5;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(3, runnable -> {
@@ -96,22 +98,40 @@ final class CommunityProfileRepository {
             } catch (Exception ignored) {
                 catalogFile.delete();
             }
-            try {
-                request.check();
-                byte[] bytes = downloadBytes(catalogUrl,
-                        CommunityProfileCatalog.MAX_CATALOG_BYTES, request);
-                CommunityProfileCatalog catalog = CommunityProfileCatalog.parse(
-                        new String(bytes, StandardCharsets.UTF_8));
-                writeAtomic(catalogFile, bytes);
-                postCatalog(request, callback, catalog, false, System.currentTimeMillis());
-            } catch (Exception ex) {
-                boolean finalCachedAvailable = cachedAvailable;
-                MAIN.post(() -> {
-                    if (!request.isCancelled()) {
-                        callback.onFailure(finalCachedAvailable, safeDetail(ex));
+            String mirrorUrl = BuildConfig.COMMUNITY_PROFILE_CATALOG_MIRROR_URL;
+            boolean hasMirror = BuildConfig.COMMUNITY_PROFILE_CATALOG_URL.equals(catalogUrl)
+                    && !mirrorUrl.isEmpty() && !mirrorUrl.equals(catalogUrl);
+            String[] sources = hasMirror ? new String[] {catalogUrl, mirrorUrl}
+                    : new String[] {catalogUrl};
+            String lastFailure = "Catalog refresh failed";
+            for (String source : sources) {
+                boolean primaryWithFallback = hasMirror && source.equals(catalogUrl);
+                try {
+                    request.check();
+                    byte[] bytes = downloadBytes(source, CommunityProfileCatalog.MAX_CATALOG_BYTES,
+                            request,
+                            primaryWithFallback ? PRIMARY_CATALOG_CONNECT_TIMEOUT_MS : CONNECT_TIMEOUT_MS,
+                            primaryWithFallback ? PRIMARY_CATALOG_READ_TIMEOUT_MS : READ_TIMEOUT_MS);
+                    CommunityProfileCatalog catalog = CommunityProfileCatalog.parse(
+                            new String(bytes, StandardCharsets.UTF_8));
+                    request.check();
+                    writeAtomic(catalogFile, bytes);
+                    postCatalog(request, callback, catalog, false, System.currentTimeMillis());
+                    return;
+                } catch (Exception ex) {
+                    if (request.isCancelled()) {
+                        return;
                     }
-                });
+                    lastFailure = safeDetail(ex);
+                }
             }
+            boolean finalCachedAvailable = cachedAvailable;
+            String failure = lastFailure;
+            MAIN.post(() -> {
+                if (!request.isCancelled()) {
+                    callback.onFailure(finalCachedAvailable, failure);
+                }
+            });
         });
         return request;
     }
@@ -292,7 +312,7 @@ final class CommunityProfileRepository {
     private static void downloadFile(String url, File destination, long expectedSize,
             String expectedSha256, Request request, DownloadCallback callback)
             throws IOException {
-        HttpURLConnection connection = open(url);
+        HttpURLConnection connection = open(url, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
         try {
             long contentLength = connection.getContentLengthLong();
             if (contentLength > 0L && contentLength != expectedSize) {
@@ -335,7 +355,12 @@ final class CommunityProfileRepository {
 
     private static byte[] downloadBytes(String url, long maxBytes, Request request)
             throws IOException {
-        HttpURLConnection connection = open(url);
+        return downloadBytes(url, maxBytes, request, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
+    }
+
+    private static byte[] downloadBytes(String url, long maxBytes, Request request,
+            int connectTimeoutMs, int readTimeoutMs) throws IOException {
+        HttpURLConnection connection = open(url, connectTimeoutMs, readTimeoutMs);
         try {
             long contentLength = connection.getContentLengthLong();
             if (contentLength > maxBytes) {
@@ -361,7 +386,8 @@ final class CommunityProfileRepository {
         }
     }
 
-    private static HttpURLConnection open(String initialUrl) throws IOException {
+    private static HttpURLConnection open(String initialUrl, int connectTimeoutMs,
+            int readTimeoutMs) throws IOException {
         URL url = new URL(initialUrl);
         for (int redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
             if (!"https".equalsIgnoreCase(url.getProtocol())) {
@@ -369,12 +395,18 @@ final class CommunityProfileRepository {
             }
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
             connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setConnectTimeout(connectTimeoutMs);
+            connection.setReadTimeout(readTimeoutMs);
             connection.setUseCaches(false);
             connection.setRequestProperty("Accept-Encoding", "identity");
             connection.setRequestProperty("User-Agent", "Heimdall/" + BuildConfig.VERSION_NAME);
-            int code = connection.getResponseCode();
+            int code;
+            try {
+                code = connection.getResponseCode();
+            } catch (IOException ex) {
+                connection.disconnect();
+                throw ex;
+            }
             if (code >= 300 && code < 400) {
                 String location = connection.getHeaderField("Location");
                 connection.disconnect();

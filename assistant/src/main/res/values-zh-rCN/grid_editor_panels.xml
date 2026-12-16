@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="grid_editor_layout_heading">布局编辑</string>
+    <string name="grid_editor_profile_size">%1$s · %2$d × %3$d</string>
+    <string name="grid_editor_add_module">添加模块</string>
+    <string name="grid_editor_empty_add">点「添加模块」开始布局</string>
+    <string name="grid_editor_select_module">点选模块查看操作</string>
+    <string name="grid_editor_selection_summary">已选中 %1$s · %2$d × %3$d</string>
+    <string name="grid_editor_saved_status">布局已保存</string>
+    <string name="grid_editor_unsaved_status">布局草稿未保存</string>
+    <string name="grid_editor_save_layout">保存布局</string>
+    <string name="grid_editor_restore_default">恢复默认</string>
+    <string name="grid_editor_reset_confirm">恢复默认布局？</string>
+    <string name="grid_editor_return_explanation">保留草稿后，可在主页继续编辑或保存。</string>
+    <string name="grid_editor_keep_draft">保留草稿并返回</string>
+    <string name="grid_editor_continue">继续编辑</string>
+    <string name="grid_editor_group_controls">操控</string>
+    <string name="grid_editor_group_helpers">游玩辅助</string>
+    <string name="grid_editor_choice_macro">一键执行操作序列</string>
+    <string name="grid_editor_choice_keypad">常用按键与组合键</string>
+    <string name="grid_editor_choice_touch">触控、瞄准与指针操控</string>
+    <string name="grid_editor_choice_quick">截图、录屏、音量与亮度</string>
+    <string name="grid_editor_choice_portal">把上屏区域带到下屏</string>
+    <string name="grid_editor_choice_translation">识别并翻译上屏文字</string>
+    <string name="grid_editor_choice_canvas">放置图片、地图或参考资料</string>
+    <string name="grid_editor_choice_monitor">查看设备运行状态</string>
+    <string name="grid_editor_add_full_hint">网格已放满时，添加模块可能调整现有模块的草稿尺寸。</string>
+    <string name="grid_editor_added_after_column">已添加%1$s。%2$s已缩小一列。</string>
+    <string name="grid_editor_added_after_row">已添加%1$s。%2$s已缩小一行。</string>
+</resources>

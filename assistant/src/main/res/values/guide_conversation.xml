@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_library">Guide library</string>
+    <string name="guide_continue_reading">Continue reading · %1$s</string>
+    <string name="guide_ask_sender">Heimdall</string>
+    <string name="guide_ask_starter_screen">See where I’m stuck</string>
+    <string name="guide_ask_starter_hint">Give me a hint without spoilers</string>
+    <string name="guide_ask_starter_item">Help me identify this item</string>
+    <string name="guide_ask_follow_up">Why this step?</string>
+</resources>

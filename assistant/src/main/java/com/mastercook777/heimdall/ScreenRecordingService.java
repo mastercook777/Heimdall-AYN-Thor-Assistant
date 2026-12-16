@@ -95,10 +95,10 @@ public final class ScreenRecordingService extends Service {
             recorder = new ProjectionRecorder(projection, width, height, density, outputDescriptor);
             recorder.start(this);
             recording = true;
-            lastStatus = getString(R.string.screen_recording_status_active, width, height);
+            lastStatus = UiText.string(ScreenRecordingService.this, R.string.screen_recording_status_active, width, height);
             lastStatusError = false;
         } catch (Throwable ignored) {
-            lastStatus = getString(R.string.screen_recording_status_start_failed);
+            lastStatus = UiText.string(ScreenRecordingService.this, R.string.screen_recording_status_start_failed);
             lastStatusError = true;
             stopRecording(false);
         }
@@ -135,15 +135,15 @@ public final class ScreenRecordingService extends Service {
         try {
             if (publish) {
                 CaptureStorage.publish(getContentResolver(), outputUri);
-                lastStatus = getString(R.string.screen_recording_status_saved);
+                lastStatus = UiText.string(ScreenRecordingService.this, R.string.screen_recording_status_saved);
                 lastStatusError = false;
             } else {
                 CaptureStorage.discard(getContentResolver(), outputUri);
-                lastStatus = getString(R.string.screen_recording_status_save_failed);
+                lastStatus = UiText.string(ScreenRecordingService.this, R.string.screen_recording_status_save_failed);
                 lastStatusError = true;
             }
         } catch (Throwable ignored) {
-            lastStatus = getString(R.string.screen_recording_status_save_failed);
+            lastStatus = UiText.string(ScreenRecordingService.this, R.string.screen_recording_status_save_failed);
             lastStatusError = true;
         }
         outputUri = null;
@@ -157,14 +157,14 @@ public final class ScreenRecordingService extends Service {
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null) {
             manager.createNotificationChannel(new NotificationChannel(
-                    CHANNEL_ID, getString(R.string.screen_recording_notification_channel),
+                    CHANNEL_ID, UiText.string(ScreenRecordingService.this, R.string.screen_recording_notification_channel),
                     NotificationManager.IMPORTANCE_LOW));
         }
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);
         return builder.setSmallIcon(R.drawable.ic_video)
-                .setContentTitle(getString(R.string.screen_recording_notification_title))
-                .setContentText(getString(R.string.screen_recording_notification_text))
+                .setContentTitle(UiText.string(ScreenRecordingService.this, R.string.screen_recording_notification_title))
+                .setContentText(UiText.string(ScreenRecordingService.this, R.string.screen_recording_notification_text))
                 .setOngoing(true)
                 .build();
     }

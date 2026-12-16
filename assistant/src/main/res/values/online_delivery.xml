@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_packs_open">Language packs</string>
+    <string name="language_packs_loading">Checking language packs…</string>
+    <string name="language_packs_unavailable">Could not load language packs.</string>
+    <string name="language_packs_empty">No language packs are available for this version.</string>
+    <string name="language_packs_offline">Showing downloaded languages.</string>
+    <string name="language_pack_downloading">Downloading %1$s…</string>
+    <string name="language_pack_failed">Could not download this language.</string>
+    <string name="language_pack_ready">Language pack downloaded. It applies the next time Heimdall starts.</string>
+    <string name="update_installed_version">Installed version %1$s</string>
+    <string name="update_public_only">Update checks are available in the public Alpha.</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_unavailable">Could not check for updates. Try again later.</string>
+    <string name="update_current">You have the latest public Alpha.</string>
+    <string name="update_available">Alpha %1$s available · %2$s</string>
+    <string name="update_download_cnb">Download from CNB</string>
+    <string name="update_download_github">Download from GitHub</string>
+</resources>

@@ -127,7 +127,7 @@ final class GuideSearchPanel extends LinearLayout {
                 if (pending != null) pending.cancel(true);
                 generation++;
                 results.removeAllViews();
-                status.setText(R.string.guide_search_prompt);
+                UiText.setText(status, R.string.guide_search_prompt);
                 setPagingEnabled(false, false);
                 return;
             }
@@ -140,7 +140,7 @@ final class GuideSearchPanel extends LinearLayout {
         if (pending != null) pending.cancel(true);
         int request = ++generation;
         String phrase = currentQuery;
-        status.setText(R.string.guide_search_loading);
+        UiText.setText(status, R.string.guide_search_loading);
         setPagingEnabled(false, false);
         pending = WORKER.submit(() -> {
             GuideTextSearch.Result found = GuideTextSearch.search(
@@ -157,13 +157,13 @@ final class GuideSearchPanel extends LinearLayout {
         results.removeAllViews();
         resultScroll.scrollTo(0, 0);
         if (found.total == 0) {
-            status.setText(R.string.guide_search_no_results);
+            UiText.setText(status, R.string.guide_search_no_results);
             setPagingEnabled(false, false);
             return;
         }
         int first = page * GuideTextSearch.PAGE_SIZE + 1;
         int last = first + found.hits.size() - 1;
-        status.setText(getContext().getString(R.string.guide_search_count,
+        status.setText(UiText.string(getContext(), R.string.guide_search_count,
                 first, last, found.total));
         for (int index = 0; index < found.hits.size(); index++) {
             GuideTextSearch.Hit hit = found.hits.get(index);

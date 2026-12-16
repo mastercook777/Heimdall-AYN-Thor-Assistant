@@ -77,17 +77,17 @@ final class FullVirtualKeyboardView extends LinearLayout {
         View toolbarSpacer = new View(context);
         toolbar.addView(toolbarSpacer, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
 
-        Button releaseAll = toolbarButton(context.getString(R.string.full_keyboard_release_all));
+        Button releaseAll = toolbarButton(UiText.string(context, R.string.full_keyboard_release_all));
         releaseAll.setOnClickListener(view -> releaseAll());
         toolbar.addView(releaseAll, new LayoutParams(dp(104), dp(36)));
 
-        layerButton = toolbarButton(context.getString(R.string.full_keyboard_navigation));
+        layerButton = toolbarButton(UiText.string(context, R.string.full_keyboard_navigation));
         layerButton.setOnClickListener(view -> switchLayer());
         LayoutParams layerParams = new LayoutParams(dp(82), dp(36));
         layerParams.setMargins(dp(6), 0, 0, 0);
         toolbar.addView(layerButton, layerParams);
 
-        Button close = toolbarButton(context.getString(R.string.common_close));
+        Button close = toolbarButton(UiText.string(context, R.string.common_close));
         close.setOnClickListener(view -> listener.onClose());
         LayoutParams closeParams = new LayoutParams(dp(72), dp(36));
         closeParams.setMargins(dp(6), 0, 0, 0);
@@ -528,7 +528,7 @@ final class FullVirtualKeyboardView extends LinearLayout {
             setClickable(true);
             setFocusable(false);
             setContentDescription(spec.unavailable
-                    ? context.getString(R.string.full_keyboard_win_unavailable_description)
+                    ? UiText.string(context, R.string.full_keyboard_win_unavailable_description)
                     : spec.label.replace('\n', ' '));
             if (spec.modifier && !spec.unavailable) {
                 ModifierState state = new ModifierState(this);
@@ -664,9 +664,9 @@ final class FullVirtualKeyboardView extends LinearLayout {
         void setTransportState(int color, int descriptionRes) {
             transportColor = color;
             transportDescriptionRes = descriptionRes;
-            setContentDescription(getContext().getString(
+            setContentDescription(UiText.string(getContext(),
                     R.string.full_keyboard_menu_status_description,
-                    getContext().getString(R.string.full_keyboard_menu_description),
+                    UiText.string(getContext(), R.string.full_keyboard_menu_description),
                     getContext().getString(transportDescriptionRes)));
             invalidate();
         }

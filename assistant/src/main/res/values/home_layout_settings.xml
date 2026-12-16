@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_layout_profile_scope">Editing %1$s</string>
+    <string name="home_layout_current">Current layout</string>
+    <string name="home_layout_saved">Saved</string>
+    <string name="home_layout_preview">Preset preview</string>
+    <string name="home_layout_show_current">View current</string>
+    <string name="home_layout_schemes">Layout presets</string>
+    <string name="home_layout_starter">Starter</string>
+    <string name="home_layout_starter_detail">Touch and shortcuts</string>
+    <string name="home_layout_action">Action and combos</string>
+    <string name="home_layout_action_detail">More macro buttons</string>
+    <string name="home_layout_reference">Play and reference</string>
+    <string name="home_layout_reference_detail">Room for Canvas</string>
+    <string name="home_layout_edit">Edit current layout</string>
+    <string name="home_layout_continue">Continue draft</string>
+    <string name="home_layout_use_draft">Use as draft</string>
+    <string name="home_layout_preview_hint">Select a preset to preview its modules.</string>
+    <string name="home_layout_draft_pending">There is an unsaved layout draft for this Profile.</string>
+    <string name="home_layout_replaced">Replaces %1$s</string>
+    <string name="home_layout_removed">Removes %1$s</string>
+    <string name="home_layout_kept">Keeps settings for %1$s</string>
+    <string name="home_layout_save_hint">Recorded macros are kept. Save the layout in the editor to apply it.</string>
+    <string name="home_layout_replace_draft">Replace layout draft?</string>
+    <string name="home_layout_replace_draft_hint">This preset will replace your unsaved edits. The saved layout stays in use until you save in the editor.</string>
+    <string name="home_layout_empty">Empty layout</string>
+</resources>

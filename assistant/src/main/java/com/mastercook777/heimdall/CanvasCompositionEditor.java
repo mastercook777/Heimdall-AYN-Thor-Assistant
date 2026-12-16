@@ -52,7 +52,7 @@ final class CanvasCompositionEditor extends LinearLayout {
                         HeimdallUi.RADIUS_PANEL, 2));
 
         TextView title = new TextView(context);
-        title.setText(R.string.canvas_edit_composition);
+        UiText.setText(title, R.string.canvas_edit_composition);
         title.setTextColor(HeimdallUi.textColor(context));
         title.setTextSize(HeimdallUi.TYPE_EDITOR_TITLE);
         title.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
@@ -116,7 +116,7 @@ final class CanvasCompositionEditor extends LinearLayout {
         previewStage.setGestureTarget(compositionView);
 
         stateView = new TextView(context);
-        stateView.setText(R.string.canvas_loading);
+        UiText.setText(stateView, R.string.canvas_loading);
         stateView.setTextColor(HeimdallUi.mutedTextColor(context));
         stateView.setTextSize(13);
         stateView.setGravity(Gravity.CENTER);

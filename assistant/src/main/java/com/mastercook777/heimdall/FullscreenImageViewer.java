@@ -21,6 +21,7 @@ final class FullscreenImageViewer extends FrameLayout {
     private final CanvasConfig config;
     private final Listener listener;
     private final boolean showEditAction;
+    private final Runnable moreActions;
     private final LinearLayout toolbar;
     private final ImageButton revealButton;
     private final TextView stateView;
@@ -37,21 +38,21 @@ final class FullscreenImageViewer extends FrameLayout {
     private int loadGeneration;
 
     FullscreenImageViewer(Context context, CanvasConfig config, Listener listener) {
-        this(context, config, 0, listener, true);
+        this(context, config, 0, listener, true, null);
     }
 
     FullscreenImageViewer(Context context, CanvasConfig config, Listener listener,
-            boolean showEditAction) {
-        this(context, config, 0, listener, showEditAction);
+            Runnable moreActions) {
+        this(context, config, 0, listener, false, moreActions);
     }
 
     FullscreenImageViewer(Context context, CanvasConfig config, int slideIndex,
             Listener listener) {
-        this(context, config, slideIndex, listener, true);
+        this(context, config, slideIndex, listener, true, null);
     }
 
     private FullscreenImageViewer(Context context, CanvasConfig config, int slideIndex,
-            Listener listener, boolean showEditAction) {
+            Listener listener, boolean showEditAction, Runnable moreActions) {
         super(context);
         this.config = config == null ? new CanvasConfig() : config.copy();
         currentSlideIndex = this.config.isSlideshow()
@@ -59,10 +60,11 @@ final class FullscreenImageViewer extends FrameLayout {
         displayedSlideIndex = currentSlideIndex;
         this.listener = listener;
         this.showEditAction = showEditAction;
+        this.moreActions = moreActions;
         setBackgroundColor(0xFF020407);
 
         stateView = new TextView(context);
-        stateView.setText(R.string.canvas_loading);
+        UiText.setText(stateView, R.string.canvas_loading);
         stateView.setTextColor(HeimdallUi.mutedTextColor(context));
         stateView.setTextSize(14);
         stateView.setGravity(Gravity.CENTER);
@@ -252,6 +254,10 @@ final class FullscreenImageViewer extends FrameLayout {
             row.addView(iconButton(R.drawable.ic_edit, R.string.canvas_edit_composition,
                     listener::onEditComposition), iconParams());
         }
+        if (moreActions != null) {
+            row.addView(iconButton(R.drawable.ic_more_horizontal, R.string.library_more,
+                    moreActions), iconParams());
+        }
         row.addView(iconButton(R.drawable.ic_fullscreen_exit,
                 R.string.common_exit_fullscreen, listener::onClose), iconParams());
         return row;
@@ -272,9 +278,9 @@ final class FullscreenImageViewer extends FrameLayout {
     private void updateSlideTitle() {
         if (slideTitle == null) return;
         slideTitle.setText(config.isSlideshow()
-                ? getResources().getString(R.string.canvas_slideshow_fullscreen_count,
+                ? UiText.string(getContext(), R.string.canvas_slideshow_fullscreen_count,
                         currentSlideIndex + 1, config.slides.size())
-                : getResources().getString(R.string.canvas_name));
+                : UiText.string(getContext(), R.string.canvas_name));
     }
 
     @Override
@@ -291,7 +297,7 @@ final class FullscreenImageViewer extends FrameLayout {
         ImageButton button = new ImageButton(getContext());
         button.setImageResource(iconRes);
         button.setColorFilter(HeimdallUi.textColor(getContext()));
-        button.setContentDescription(getResources().getString(descriptionRes));
+        button.setContentDescription(UiText.string(getContext(), descriptionRes));
         button.setPadding(dp(10), dp(10), dp(10), dp(10));
         button.setBackground(HeimdallUi.fullscreenToolbarControl(
                 getContext(), HeimdallUi.RADIUS_BUTTON));

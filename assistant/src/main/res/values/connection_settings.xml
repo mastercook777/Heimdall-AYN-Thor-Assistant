@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connection_advanced_feature_hint">Controller macros, Precision Aim, and Virtual Mouse</string>
+    <string name="connection_advanced_unavailable_hint">Controller macros, Precision Aim, and Virtual Mouse are unavailable.</string>
+    <string name="connection_thor_direct">Thor Direct</string>
+    <string name="connection_thor_direct_hint">Supported Thor firmware · experimental</string>
+    <string name="connection_shizuku">Shizuku</string>
+    <string name="connection_shizuku_route_hint">Fallback for Thor Direct</string>
+    <string name="connection_shizuku_device_hint">Adds advanced controls</string>
+    <string name="connection_accessibility">Accessibility service</string>
+    <string name="connection_permission_settings">Settings</string>
+    <string name="connection_manage_direct">Manage Direct</string>
+    <string name="connection_manage_direct_hint">Turn off Thor Direct for Heimdall. You can enable it again here.</string>
+    <string name="connection_shizuku_manage_permission">Manage access</string>
+    <string name="connection_state_auth_pending">Needs access</string>
+    <string name="connection_state_prepare_pending">Setup needed</string>
+    <string name="connection_state_service_stopped">Not running</string>
+    <string name="connection_retry_direct">Retry</string>
+    <string name="connection_technical_disclosure">Technical details</string>
+    <string name="connection_direct_unsupported">Unsupported</string>
+</resources>

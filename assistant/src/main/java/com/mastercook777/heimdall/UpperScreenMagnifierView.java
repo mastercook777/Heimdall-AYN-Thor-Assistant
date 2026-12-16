@@ -129,7 +129,7 @@ final class UpperScreenMagnifierView extends FrameLayout
         textureView.setVisibility(INVISIBLE);
 
         statusView = new TextView(context);
-        statusView.setText(R.string.magnifier_enable_hint);
+        UiText.setText(statusView, R.string.magnifier_enable_hint);
         statusView.setTextColor(HeimdallUi.componentColors(context).mediaHintText);
         statusView.setTextSize(12);
         statusView.setGravity(Gravity.CENTER);
@@ -275,7 +275,7 @@ final class UpperScreenMagnifierView extends FrameLayout
         }
         if (UpperScreenProjectionService.isRunning()) {
             textureView.setVisibility(VISIBLE);
-            statusView.setText(R.string.magnifier_connecting);
+            UiText.setText(statusView, R.string.magnifier_connecting);
         }
         ensureOutputSurfaceIfAvailable();
         updateFrozenIndicator();
@@ -543,7 +543,7 @@ final class UpperScreenMagnifierView extends FrameLayout
         control.setPadding(dp(8), dp(8), dp(8), dp(8));
         control.setClickable(true);
         control.setFocusable(true);
-        control.setContentDescription(context.getString(
+        control.setContentDescription(UiText.string(context,
                 R.string.magnifier_frozen_stop_content_description));
         control.setImageResource(R.drawable.ic_stop);
         control.setImageTintList(ColorStateList.valueOf(0xFFD6DCE2));

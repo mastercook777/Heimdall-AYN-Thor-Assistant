@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="macro_settings_module_tab">Module %1$d</string>
+    <string name="macro_settings_range_single">Macro %1$d</string>
+    <string name="macro_settings_range_span">Macros %1$d–%2$d</string>
+    <string name="macro_settings_preview">Button preview</string>
+    <string name="macro_settings_preview_size">%1$d × %2$d</string>
+    <string name="macro_settings_range_title">Visible macros</string>
+    <string name="macro_settings_arrangement_title">Button arrangement</string>
+    <string name="macro_settings_mapping_title">Mapping protection</string>
+    <string name="macro_settings_empty_title">No macro modules in this layout</string>
+    <string name="macro_settings_empty_hint">Add a Macro module in the Layout Editor to choose which buttons it shows.</string>
+    <string name="macro_settings_open_layout">Open Layout Editor</string>
+    <string name="macro_settings_pending">Unsaved changes</string>
+    <string name="macro_settings_leave_title">Unsaved macro settings</string>
+    <string name="macro_settings_leave_hint">Leaving discards these edits. Your saved module settings stay in use.</string>
+    <string name="macro_settings_discard_and_return">Discard and return</string>
+    <string name="macro_settings_layout_changed">The layout changed. Reopen Macro Settings before saving.</string>
+    <string name="macro_settings_picker_module">Current module</string>
+    <string name="macro_settings_picker_all">All macros</string>
+</resources>

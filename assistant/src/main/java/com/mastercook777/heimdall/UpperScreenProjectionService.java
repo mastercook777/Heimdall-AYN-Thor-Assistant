@@ -282,7 +282,7 @@ public final class UpperScreenProjectionService extends Service {
             return START_NOT_STICKY;
         }
         if (ACTION_STOP.equals(intent.getAction())) {
-            stopProjection(getString(R.string.magnifier_service_status_stopped));
+            stopProjection(UiText.string(UpperScreenProjectionService.this, R.string.magnifier_service_status_stopped));
             return START_NOT_STICKY;
         }
         if (ACTION_START.equals(intent.getAction()) && !running) {
@@ -310,7 +310,7 @@ public final class UpperScreenProjectionService extends Service {
             projection.registerCallback(new MediaProjection.Callback() {
                 @Override
                 public void onStop() {
-                    stopProjection(getString(R.string.magnifier_status_permission_ended));
+                    stopProjection(UiText.string(UpperScreenProjectionService.this, R.string.magnifier_status_permission_ended));
                 }
 
                 @Override
@@ -323,9 +323,9 @@ public final class UpperScreenProjectionService extends Service {
             starting = false;
             notifyConfigurationChanged();
             updateOutputSurface();
-            dispatchStatus(getString(R.string.magnifier_status_connected));
+            dispatchStatus(UiText.string(UpperScreenProjectionService.this, R.string.magnifier_status_connected));
         } catch (Throwable ignored) {
-            stopProjection(getString(R.string.magnifier_status_start_failed));
+            stopProjection(UiText.string(UpperScreenProjectionService.this, R.string.magnifier_status_start_failed));
         }
     }
 
@@ -358,7 +358,7 @@ public final class UpperScreenProjectionService extends Service {
                     null,
                     mainHandler);
             if (virtualDisplay == null) {
-                stopProjection(getString(R.string.magnifier_status_surface_failed));
+                stopProjection(UiText.string(UpperScreenProjectionService.this, R.string.magnifier_status_surface_failed));
                 return;
             }
         } else {
@@ -388,7 +388,7 @@ public final class UpperScreenProjectionService extends Service {
             if (surface == null || !surface.isValid()) {
                 portalFanOut.release();
                 portalFanOut = null;
-                stopProjection(getString(R.string.magnifier_status_surface_failed));
+                stopProjection(UiText.string(UpperScreenProjectionService.this, R.string.magnifier_status_surface_failed));
                 return null;
             }
         }
@@ -509,14 +509,14 @@ public final class UpperScreenProjectionService extends Service {
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null) {
             manager.createNotificationChannel(new NotificationChannel(
-                    CHANNEL_ID, getString(R.string.magnifier_notification_channel),
+                    CHANNEL_ID, UiText.string(UpperScreenProjectionService.this, R.string.magnifier_notification_channel),
                     NotificationManager.IMPORTANCE_LOW));
         }
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);
         return builder.setSmallIcon(R.drawable.ic_camera)
-                .setContentTitle(getString(R.string.magnifier_notification_title))
-                .setContentText(getString(R.string.magnifier_notification_text))
+                .setContentTitle(UiText.string(UpperScreenProjectionService.this, R.string.magnifier_notification_title))
+                .setContentText(UiText.string(UpperScreenProjectionService.this, R.string.magnifier_notification_text))
                 .setOngoing(true)
                 .build();
     }
@@ -532,7 +532,7 @@ public final class UpperScreenProjectionService extends Service {
             activeService = null;
         }
         if (running || projection != null) {
-            stopProjection(getString(R.string.magnifier_service_status_stopped));
+            stopProjection(UiText.string(UpperScreenProjectionService.this, R.string.magnifier_service_status_stopped));
         }
         super.onDestroy();
     }

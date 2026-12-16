@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_ask_new_topic">新话题</string>
+    <string name="guide_ask_verify">查证</string>
+    <string name="guide_ask_unverified">模型回答 · 未查证</string>
+    <string name="guide_ask_no_direct_answer">目前的线索不够。可以补充游戏、地点或目标后再问。</string>
+    <string name="guide_ask_model_timeout">模型响应超时。可以重试，或用文字描述具体卡点。</string>
+    <string name="guide_ask_reply_incomplete">模型没有给出完整回答。可以补充具体地点或目标后再问。</string>
+    <string name="guide_ask_source_fallback">找到攻略候选片段 · 回答未查证</string>
+    <string name="guide_ask_game_recheck">上屏游戏已变动或暂时无法核对，请重新提问。</string>
+</resources>

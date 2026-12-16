@@ -101,11 +101,11 @@ public final class ThorAccessibilityService extends AccessibilityService {
             ScreenshotCallback callback) {
         ThorAccessibilityService service = instance;
         if (service == null) {
-            callback.onError(context.getString(R.string.accessibility_enable_required));
+            callback.onError(UiText.string(context, R.string.accessibility_enable_required));
             return;
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            callback.onError(service.getString(R.string.accessibility_screenshot_unsupported));
+            callback.onError(UiText.string(service, R.string.accessibility_screenshot_unsupported));
             return;
         }
         captureDisplayR(service, displayId, callback);
@@ -116,11 +116,11 @@ public final class ThorAccessibilityService extends AccessibilityService {
             float normalizedBottom, int maximumSide, ScreenshotCallback callback) {
         ThorAccessibilityService service = instance;
         if (service == null) {
-            callback.onError(context.getString(R.string.accessibility_enable_required));
+            callback.onError(UiText.string(context, R.string.accessibility_enable_required));
             return;
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            callback.onError(service.getString(R.string.accessibility_screenshot_unsupported));
+            callback.onError(UiText.string(service, R.string.accessibility_screenshot_unsupported));
             return;
         }
         captureDisplayRegionR(service, displayId, normalizedLeft, normalizedTop,
@@ -139,7 +139,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
                         Bitmap copy = wrapped == null ? null : wrapped.copy(Bitmap.Config.ARGB_8888, false);
                         buffer.close();
                         if (copy == null) {
-                            callback.onError(service.getString(
+                            callback.onError(UiText.string(service,
                                     R.string.accessibility_screenshot_image_failed));
                         } else {
                             callback.onCaptured(copy);
@@ -148,7 +148,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
 
                     @Override
                     public void onFailure(int errorCode) {
-                        callback.onError(service.getString(
+                        callback.onError(UiText.string(service,
                                 R.string.accessibility_screenshot_error_code, errorCode));
                     }
                 });
@@ -177,7 +177,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
                             buffer.close();
                         }
                         if (region == null) {
-                            callback.onError(service.getString(
+                            callback.onError(UiText.string(service,
                                     R.string.accessibility_screenshot_image_failed));
                         } else {
                             callback.onCaptured(region);
@@ -186,7 +186,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
 
                     @Override
                     public void onFailure(int errorCode) {
-                        callback.onError(service.getString(
+                        callback.onError(UiText.string(service,
                                 R.string.accessibility_screenshot_error_code, errorCode));
                     }
                 });
@@ -262,6 +262,11 @@ public final class ThorAccessibilityService extends AccessibilityService {
                 || !ForegroundAppTracker.isObservationRequested(this)) {
             return;
         }
+        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            handler.removeCallbacks(foregroundRefresh);
+            handler.post(foregroundRefresh);
+            return;
+        }
         CharSequence packageName = event.getPackageName();
         if (packageName == null) {
             return;
@@ -321,8 +326,9 @@ public final class ThorAccessibilityService extends AccessibilityService {
                 "Accessibility getWindows scan");
         int windowCount = 0;
         AccessibilityWindowInfo best = null;
+        AccessibilityNodeInfo bestRoot = null;
         int bestScore = Integer.MIN_VALUE;
-        AccessibilityWindowInfo upperOwner = null;
+        String upperOwnerPackage = "";
         int upperOwnerScore = Integer.MIN_VALUE;
         for (AccessibilityWindowInfo window : getWindows()) {
             windowCount++;
@@ -334,6 +340,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
                 continue;
             }
             AccessibilityNodeInfo root = window.getRoot();
+            CharSequence packageName = root == null ? null : root.getPackageName();
             int score = window.getLayer();
             if (window.isActive()) {
                 score += 10000;
@@ -341,26 +348,22 @@ public final class ThorAccessibilityService extends AccessibilityService {
             if (window.isFocused()) {
                 score += 20000;
             }
-            if (upperOwner == null || score > upperOwnerScore) {
-                upperOwner = window;
+            if (score > upperOwnerScore) {
+                upperOwnerPackage = packageName == null ? "" : packageName.toString();
                 upperOwnerScore = score;
             }
-            CharSequence packageName = root == null ? null : root.getPackageName();
             if (packageName == null || !isTrackablePackage(packageName.toString())) {
                 continue;
             }
             if (best == null || score > bestScore) {
                 best = window;
+                bestRoot = root;
                 bestScore = score;
             }
         }
         for (int i = 0; i < windowCount; i++) {
             DebugPerformanceDiagnostics.countAccessibilityWindowInspection();
         }
-        AccessibilityNodeInfo upperOwnerRoot = upperOwner == null ? null : upperOwner.getRoot();
-        String upperOwnerPackage = upperOwnerRoot == null
-                || upperOwnerRoot.getPackageName() == null
-                ? "" : upperOwnerRoot.getPackageName().toString();
         if (isLauncherPackage(upperOwnerPackage)) {
             if (best == null) ForegroundAppTracker.clearForUpperLauncher();
             else ForegroundAppTracker.clear();
@@ -368,24 +371,18 @@ public final class ThorAccessibilityService extends AccessibilityService {
                     "Accessibility getWindows scan", started);
             return;
         }
-        if (best == null) {
+        if (best == null || bestRoot == null) {
             ForegroundAppTracker.clear();
             DebugPerformanceDiagnostics.endTask(
                     "Accessibility getWindows scan", started);
             return;
         }
-        AccessibilityNodeInfo root = best.getRoot();
-        if (root == null || root.getPackageName() == null) {
-            DebugPerformanceDiagnostics.endTask(
-                    "Accessibility getWindows scan", started);
-            return;
-        }
-        String packageName = root.getPackageName().toString();
+        String packageName = bestRoot.getPackageName().toString();
         rememberPackage(packageName);
         lastExternalPackageName = packageName;
         ForegroundAppTracker.publish(new ForegroundAppTracker.Snapshot(
                 packageName,
-                root.getClassName() == null ? "" : root.getClassName().toString(),
+                bestRoot.getClassName() == null ? "" : bestRoot.getClassName().toString(),
                 best.getTitle() == null ? "" : best.getTitle().toString(),
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                         ? best.getDisplayId() : Display.INVALID_DISPLAY,
@@ -453,7 +450,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
 
     public void dispatchMacro(Macro macro, InputBridge.Callback callback) {
         if (macro.steps.isEmpty()) {
-            callback.onError(getString(R.string.macro_status_no_steps, macro.label));
+            callback.onError(UiText.string(ThorAccessibilityService.this, R.string.macro_status_no_steps, macro.label));
             return;
         }
         int generation;
@@ -465,7 +462,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
             activeMacroLabel = macro.label == null ? "" : macro.label;
             activeMacroCancelRequested = false;
         }
-        callback.onStatus(getString(R.string.macro_status_started, macro.label));
+        callback.onStatus(UiText.string(ThorAccessibilityService.this, R.string.macro_status_started, macro.label));
         runStep(macro, callback, 0, generation);
     }
 
@@ -491,9 +488,9 @@ public final class ThorAccessibilityService extends AccessibilityService {
             worker.interrupt();
         }
         if (finishImmediately) {
-            callback.onStatus(getString(R.string.macro_status_cancelled,
+            callback.onStatus(UiText.string(ThorAccessibilityService.this, R.string.macro_status_cancelled,
                     label.length() == 0
-                            ? getString(R.string.common_macro_fallback) : label));
+                            ? UiText.string(ThorAccessibilityService.this, R.string.common_macro_fallback) : label));
             callback.onMacroFinished(true);
         }
     }
@@ -592,7 +589,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
 
     public void dispatchTouchMove(int displayId, int width, int height, float dx, float dy, InputBridge.Callback callback) {
         if (width <= 0 || height <= 0) {
-            callback.onError(getString(R.string.touchpad_status_missing_display_size));
+            callback.onError(UiText.string(ThorAccessibilityService.this, R.string.touchpad_status_missing_display_size));
             return;
         }
         float startX = width / 2f;
@@ -606,15 +603,15 @@ public final class ThorAccessibilityService extends AccessibilityService {
     public void startTouchpadDrag(int displayId, int width, int height, float anchorX, float anchorY,
             InputBridge.Callback callback) {
         if (width <= 0 || height <= 0) {
-            callback.onError(getString(R.string.touchpad_status_missing_display_size));
+            callback.onError(UiText.string(ThorAccessibilityService.this, R.string.touchpad_status_missing_display_size));
             return;
         }
         if (displayId != Display.DEFAULT_DISPLAY && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            callback.onError(getString(R.string.touchpad_status_multidisplay_unsupported));
+            callback.onError(UiText.string(ThorAccessibilityService.this, R.string.touchpad_status_multidisplay_unsupported));
             return;
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            callback.onError(getString(R.string.touchpad_status_continuous_unsupported));
+            callback.onError(UiText.string(ThorAccessibilityService.this, R.string.touchpad_status_continuous_unsupported));
             return;
         }
         touchpadDisplayId = displayId;
@@ -633,7 +630,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
 
     public void moveTouchpadDrag(float dx, float dy, int strokeMs, InputBridge.Callback callback) {
         if (!touchpadActive) {
-            callback.onError(getString(R.string.touchpad_status_not_pressed));
+            callback.onError(UiText.string(ThorAccessibilityService.this, R.string.touchpad_status_not_pressed));
             return;
         }
         activeTouchpadCallback = callback;
@@ -728,7 +725,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
             InputBridge.Callback callback = activeTouchpadCallback;
             resetTouchpadGesture();
             if (callback != null) {
-                callback.onError(getString(R.string.touchpad_status_gesture_submit_failed));
+                callback.onError(UiText.string(ThorAccessibilityService.this, R.string.touchpad_status_gesture_submit_failed));
             }
         }
     }
@@ -749,7 +746,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
             return;
         }
         if (index >= macro.steps.size()) {
-            callback.onStatus(getString(R.string.macro_status_completed, macro.label));
+            callback.onStatus(UiText.string(ThorAccessibilityService.this, R.string.macro_status_completed, macro.label));
             finishMacro(generation, callback);
             callback.onMacroFinished(false);
             return;
@@ -767,7 +764,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
             GestureTarget target = parseTapTarget(step.value);
             if (target == null) {
                 finishMacro(generation, callback);
-                callback.onError(getString(R.string.macro_status_invalid_tap, step.value));
+                callback.onError(UiText.string(ThorAccessibilityService.this, R.string.macro_status_invalid_tap, step.value));
                 return;
             }
             dispatchPath(macro, callback, index, generation,
@@ -780,7 +777,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
             GestureTarget target = parseHoldTarget(step.value);
             if (target == null) {
                 finishMacro(generation, callback);
-                callback.onError(getString(R.string.macro_status_invalid_hold, step.value));
+                callback.onError(UiText.string(ThorAccessibilityService.this, R.string.macro_status_invalid_hold, step.value));
                 return;
             }
             dispatchPath(macro, callback, index, generation,
@@ -793,7 +790,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
             GestureTarget target = parseSwipeTarget(step.value);
             if (target == null) {
                 finishMacro(generation, callback);
-                callback.onError(getString(R.string.macro_status_invalid_swipe, step.value));
+                callback.onError(UiText.string(ThorAccessibilityService.this, R.string.macro_status_invalid_swipe, step.value));
                 return;
             }
             dispatchPath(macro, callback, index, generation,
@@ -824,13 +821,12 @@ public final class ThorAccessibilityService extends AccessibilityService {
                     }
                     if (isMacroCancellationRequested(generation, callback)) {
                         finishMacro(generation, callback);
-                        callback.onStatus(getString(
-                                R.string.macro_status_cancelled, macro.label));
+                        callback.onStatus(UiText.string(ThorAccessibilityService.this, R.string.macro_status_cancelled, macro.label));
                         callback.onMacroFinished(true);
                         return;
                     }
                     if (NativeGamepadPath.operationSucceeded(finalResult)) {
-                        callback.onStatus(getString(R.string.native_controller_step_complete));
+                        callback.onStatus(UiText.string(ThorAccessibilityService.this, R.string.native_controller_step_complete));
                         handler.postDelayed(() -> runStep(
                                 macro, callback, index + 1, generation), 60);
                     } else {
@@ -850,7 +846,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
         }
 
         finishMacro(generation, callback);
-        callback.onError(getString(R.string.macro_status_unknown_step, step.toString()));
+        callback.onError(UiText.string(ThorAccessibilityService.this, R.string.macro_status_unknown_step, step.toString()));
     }
 
     private void dispatchPath(Macro macro, InputBridge.Callback callback,
@@ -860,7 +856,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
             if (macro != null) {
                 finishMacro(generation, callback);
             }
-            callback.onError(getString(R.string.touchpad_status_multidisplay_unsupported));
+            callback.onError(UiText.string(ThorAccessibilityService.this, R.string.touchpad_status_multidisplay_unsupported));
             return;
         }
 
@@ -890,7 +886,7 @@ public final class ThorAccessibilityService extends AccessibilityService {
                 if (macro != null && index >= 0
                         && isMacroActive(generation, callback)) {
                     finishMacro(generation, callback);
-                    callback.onError(getString(R.string.macro_status_gesture_cancelled,
+                    callback.onError(UiText.string(ThorAccessibilityService.this, R.string.macro_status_gesture_cancelled,
                             macro.steps.get(index).toString()));
                 }
             }
@@ -899,10 +895,10 @@ public final class ThorAccessibilityService extends AccessibilityService {
         if (!accepted) {
             if (macro != null && index >= 0) {
                 finishMacro(generation, callback);
-                callback.onError(getString(R.string.macro_status_gesture_submit_failed,
+                callback.onError(UiText.string(ThorAccessibilityService.this, R.string.macro_status_gesture_submit_failed,
                         macro.steps.get(index).toString()));
             } else {
-                callback.onError(getString(R.string.touchpad_status_gesture_submit_failed));
+                callback.onError(UiText.string(ThorAccessibilityService.this, R.string.touchpad_status_gesture_submit_failed));
             }
         }
     }

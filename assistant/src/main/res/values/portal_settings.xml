@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="portal_settings_stop_all">Stop all Portals</string>
+    <string name="portal_settings_unsaved">Unsaved changes</string>
+    <string name="portal_settings_saved">All changes saved</string>
+    <string name="portal_settings_upper_screen">Upper-screen region</string>
+    <string name="portal_settings_recording">Upper screen is being recorded</string>
+    <string name="portal_settings_view_hint">Mirror the upper-screen region</string>
+    <string name="portal_settings_touch_hint">One finger controls the upper screen</string>
+    <string name="portal_settings_touch_unavailable">Interactive input unavailable</string>
+    <string name="portal_settings_display">Display settings</string>
+    <string name="portal_settings_collapse">Collapse display settings</string>
+    <string name="portal_settings_expand">Expand display settings</string>
+    <string name="portal_settings_region_diagram">Diagram of the selected upper-screen region</string>
+    <string name="portal_settings_leave_title">Unsaved Portal changes</string>
+    <string name="portal_settings_leave_hint">Save your changes below, or discard them and leave.</string>
+    <string name="portal_settings_leave_discard">Discard and leave</string>
+    <string name="portal_settings_layout_changed">The Portal layout changed. Reopen Portal Settings to edit it.</string>
+</resources>

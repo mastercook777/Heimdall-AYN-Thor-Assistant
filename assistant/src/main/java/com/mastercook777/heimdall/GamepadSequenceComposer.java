@@ -40,6 +40,7 @@ final class GamepadSequenceComposer {
     static final int MAX_HOLD_MS = 5_000;
     static final int DEFAULT_FRAME_INTERVAL_MS = 40;
     static final int DEFAULT_FINAL_HOLD_MS = 60;
+    static final int DEFAULT_REPEAT_GAP_MS = 40;
     static final int DEFAULT_LONG_HOLD_MS = 500;
 
     static final ButtonSpec[] DIGITAL_BUTTONS = {
@@ -109,21 +110,35 @@ final class GamepadSequenceComposer {
         final List<Frame> frames;
         final int frameIntervalMs;
         final int finalHoldMs;
+        final int repeatGapMs;
 
         EditableSequence(List<Frame> frames, int frameIntervalMs, int finalHoldMs) {
+            this(frames, frameIntervalMs, finalHoldMs, 0);
+        }
+
+        EditableSequence(List<Frame> frames, int frameIntervalMs, int finalHoldMs,
+                int repeatGapMs) {
             this.frames = frames;
             this.frameIntervalMs = clampTiming(frameIntervalMs);
             this.finalHoldMs = clampTiming(finalHoldMs);
+            this.repeatGapMs = clampRepeatGap(repeatGapMs);
         }
     }
 
     static String build(List<Frame> frames, int dpadEncoding,
             int frameIntervalMs, int finalHoldMs) {
+        // Existing callers and saved sequences retain continuous-button semantics.
+        return build(frames, dpadEncoding, frameIntervalMs, finalHoldMs, 0);
+    }
+
+    static String build(List<Frame> frames, int dpadEncoding,
+            int frameIntervalMs, int finalHoldMs, int repeatGapMs) {
         if (frames == null || frames.isEmpty() || frames.size() > MAX_FRAMES) {
             return "";
         }
         int interval = clampTiming(frameIntervalMs);
         int hold = clampTiming(finalHoldMs);
+        int repeatGap = clampRepeatGap(repeatGapMs);
         List<Event> events = new ArrayList<>();
         int currentX = 0;
         int currentY = 0;
@@ -139,6 +154,21 @@ final class GamepadSequenceComposer {
                     : previous.holdOverrideMs > 0 ? 0 : interval;
             List<Event> transition = new ArrayList<>();
             Set<Integer> targetButtons = new LinkedHashSet<>(frame.buttons);
+            if (repeatGap > 0) {
+                targetButtons = new LinkedHashSet<>(orderedButtons(targetButtons));
+            }
+
+            if (repeatGap > 0 && sharesButton(currentButtons, targetButtons)) {
+                List<Event> buttonUp = new ArrayList<>();
+                for (Integer code : targetButtons) {
+                    if (currentButtons.remove(code)) {
+                        buttonUp.add(new Event(EV_KEY, code, 0, 0));
+                    }
+                }
+                // Only repeated buttons are lifted. D-pad motion stays continuous.
+                appendFrame(events, buttonUp, delay);
+                delay = repeatGap;
+            }
 
             for (Integer code : currentButtons) {
                 if (!targetButtons.contains(code)) {
@@ -239,8 +269,10 @@ final class GamepadSequenceComposer {
                     } else {
                         return null;
                     }
-                    directionX = directionFromKeys(dpadLeft, dpadRight);
-                    directionY = directionFromKeys(dpadUp, dpadDown);
+                    if (event.code >= BTN_DPAD_UP && event.code <= BTN_DPAD_RIGHT) {
+                        directionX = directionFromKeys(dpadLeft, dpadRight);
+                        directionY = directionFromKeys(dpadUp, dpadDown);
+                    }
                 } else if (event.type == EV_ABS && event.code == ABS_HAT0X) {
                     directionX = normalizeDirection(event.value);
                 } else if (event.type == EV_ABS && event.code == ABS_HAT0Y) {
@@ -261,9 +293,20 @@ final class GamepadSequenceComposer {
         List<Frame> actionFrames = new ArrayList<>();
         List<Integer> actionGroupIndices = new ArrayList<>();
         List<Integer> holdOverrides = new ArrayList<>();
+        int repeatGap = 0;
         for (int groupIndex = 0; groupIndex < releaseGroupIndex; groupIndex++) {
             Frame snapshot = snapshots.get(groupIndex);
             ParsedGroup group = groups.get(groupIndex);
+            if (groupIndex > 0 && groupIndex + 1 < releaseGroupIndex
+                    && isRepeatRelease(group, groups.get(groupIndex + 1))) {
+                int gap = groups.get(groupIndex + 1).delayMs;
+                if (gap < MIN_TIMING_MS || gap > MAX_TIMING_MS
+                        || (repeatGap != 0 && repeatGap != gap)) {
+                    return null;
+                }
+                repeatGap = gap;
+                continue;
+            }
             if (group.events.isEmpty()) {
                 if (actionFrames.isEmpty()
                         || !sameFrameState(snapshot, actionFrames.get(actionFrames.size() - 1))
@@ -308,7 +351,45 @@ final class GamepadSequenceComposer {
             restored.add(new Frame(frame.directionX, frame.directionY,
                     frame.buttons, holdOverrides.get(index)));
         }
-        return new EditableSequence(restored, interval, finalHold);
+        EditableSequence editable = new EditableSequence(restored, interval, finalHold, repeatGap);
+        if (repeatGap > 0) {
+            int encoding = DPAD_KEYS;
+            List<Event> originalEvents = new ArrayList<>();
+            for (ParsedGroup group : groups) {
+                for (Event event : group.events) {
+                    if (event.type == EV_ABS) encoding = DPAD_HAT;
+                }
+                appendFrame(originalEvents, new ArrayList<>(group.events), group.delayMs);
+            }
+            // Never offer Recompose if collapsing release frames would lose information.
+            if (!serialize(originalEvents).equals(build(restored, encoding,
+                    interval, finalHold, repeatGap))) {
+                return null;
+            }
+        }
+        return editable;
+    }
+
+    private static boolean isRepeatRelease(ParsedGroup release, ParsedGroup next) {
+        if (release.events.isEmpty()) return false;
+        for (Event event : release.events) {
+            if (event.type != EV_KEY || event.value != 0
+                    || buttonLabel(event.code).isEmpty()) return false;
+            boolean pressedAgain = false;
+            for (Event following : next.events) {
+                if (following.type == EV_KEY && following.code == event.code
+                        && following.value == 1) pressedAgain = true;
+            }
+            if (!pressedAgain) return false;
+        }
+        return true;
+    }
+
+    private static boolean sharesButton(Set<Integer> first, Set<Integer> second) {
+        for (Integer code : first) {
+            if (second.contains(code)) return true;
+        }
+        return false;
     }
 
     static List<Frame> mirrorHorizontally(List<Frame> frames) {
@@ -327,6 +408,11 @@ final class GamepadSequenceComposer {
     }
 
     static long durationMs(List<Frame> frames, int frameIntervalMs, int finalHoldMs) {
+        return durationMs(frames, frameIntervalMs, finalHoldMs, 0);
+    }
+
+    static long durationMs(List<Frame> frames, int frameIntervalMs, int finalHoldMs,
+            int repeatGapMs) {
         if (frames == null || frames.isEmpty()) {
             return 0L;
         }
@@ -337,6 +423,11 @@ final class GamepadSequenceComposer {
             Frame frame = frames.get(index);
             if (frame == null || frame.isEmpty()) {
                 continue;
+            }
+            if (index > 0 && frames.get(index - 1) != null
+                    && sharesButton(new LinkedHashSet<>(frames.get(index - 1).buttons),
+                            new LinkedHashSet<>(frame.buttons))) {
+                duration += clampRepeatGap(repeatGapMs);
             }
             if (frame.holdOverrideMs > 0) {
                 duration += frame.holdOverrideMs;
@@ -351,6 +442,10 @@ final class GamepadSequenceComposer {
 
     static int clampTiming(int value) {
         return Math.max(MIN_TIMING_MS, Math.min(MAX_TIMING_MS, value));
+    }
+
+    static int clampRepeatGap(int value) {
+        return value <= 0 ? 0 : clampTiming(value);
     }
 
     static int clampHold(int value) {

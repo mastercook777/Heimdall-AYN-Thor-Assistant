@@ -26,16 +26,16 @@ final class StartupReadinessView extends FrameLayout {
         card.setPadding(dp(28), dp(24), dp(28), dp(24));
         card.setBackground(HeimdallUi.surfacePanel(context, HeimdallUi.RADIUS_PANEL));
 
-        TextView eyebrow = label(context.getString(R.string.startup_readiness_brand),
+        TextView eyebrow = label(UiText.string(context, R.string.startup_readiness_brand),
                 11, HeimdallUi.accent(context), true);
         eyebrow.setLetterSpacing(0.16f);
         card.addView(eyebrow, new LinearLayout.LayoutParams(-1, dp(24)));
 
-        TextView title = label(context.getString(R.string.startup_readiness_title),
+        TextView title = label(UiText.string(context, R.string.startup_readiness_title),
                 24, HeimdallUi.textColor(context), true);
         card.addView(title, new LinearLayout.LayoutParams(-1, dp(40)));
 
-        subtitle = label(context.getString(R.string.startup_readiness_checking),
+        subtitle = label(UiText.string(context, R.string.startup_readiness_checking),
                 13, HeimdallUi.mutedTextColor(context), false);
         LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, dp(38));
         subtitleParams.setMargins(0, 0, 0, dp(12));
@@ -54,9 +54,9 @@ final class StartupReadinessView extends FrameLayout {
         card.addView(statusPanel, new LinearLayout.LayoutParams(-1, -2));
 
         accessibilityRow = new StatusRow(
-                context.getString(R.string.startup_readiness_accessibility));
-        shizukuRow = new StatusRow(context.getString(R.string.startup_readiness_shizuku));
-        keyboardRow = new StatusRow(context.getString(R.string.startup_readiness_keyboard));
+                UiText.string(context, R.string.startup_readiness_accessibility));
+        shizukuRow = new StatusRow(UiText.string(context, R.string.startup_readiness_shizuku));
+        keyboardRow = new StatusRow(UiText.string(context, R.string.startup_readiness_keyboard));
         statusPanel.addView(accessibilityRow.root, new LinearLayout.LayoutParams(-1, dp(46)));
         statusPanel.addView(shizukuRow.root, new LinearLayout.LayoutParams(-1, dp(46)));
         statusPanel.addView(keyboardRow.root, new LinearLayout.LayoutParams(-1, dp(46)));
@@ -71,11 +71,11 @@ final class StartupReadinessView extends FrameLayout {
         shizukuRow.render(snapshot.shizuku);
         keyboardRow.render(snapshot.keyboard);
         if (!snapshot.terminal) {
-            subtitle.setText(R.string.startup_readiness_checking);
+            UiText.setText(subtitle, R.string.startup_readiness_checking);
         } else if (snapshot.allReady()) {
-            subtitle.setText(R.string.startup_readiness_ready);
+            UiText.setText(subtitle, R.string.startup_readiness_ready);
         } else {
-            subtitle.setText(R.string.startup_readiness_available);
+            UiText.setText(subtitle, R.string.startup_readiness_available);
         }
     }
 

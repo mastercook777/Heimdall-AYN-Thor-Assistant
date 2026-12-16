@@ -39,7 +39,7 @@ final class QuickLinkedBrightnessController {
             @Override public void onProgressChanged(SeekBar bar, int progress,
                     boolean fromUser) {
                 if (!fromUser || !tracking) return;
-                slider.setContentDescription(context.getString(
+                slider.setContentDescription(UiText.string(context,
                         R.string.quick_actions_linked_brightness) + " " + progress + "%");
                 long now = SystemClock.elapsedRealtime();
                 if (now - lastPreviewMs < 100) return;
@@ -107,7 +107,7 @@ final class QuickLinkedBrightnessController {
                     int percent = Math.max(0, Math.min(100,
                             Math.round((((upper + lower) / 2f) - 0.05f) / 0.95f * 100f)));
                     slider.setProgress(percent);
-                    slider.setContentDescription(context.getString(
+                    slider.setContentDescription(UiText.string(context,
                             R.string.quick_actions_linked_brightness) + " "
                             + (Math.abs(upper - lower) > 0.02f ? "~" : "")
                             + percent + "%");
@@ -123,7 +123,7 @@ final class QuickLinkedBrightnessController {
             if (request != generation || !slider.isAttachedToWindow()) return;
             slider.setEnabled(false);
             icon.setAlpha(0.45f);
-            icon.setContentDescription(context.getString(R.string.quick_actions_brightness_failed));
+            icon.setContentDescription(UiText.string(context, R.string.quick_actions_brightness_failed));
             onUnavailable.run();
         });
     }

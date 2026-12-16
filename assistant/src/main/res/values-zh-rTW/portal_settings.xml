@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="portal_settings_stop_all">關閉全部鏡像視窗</string>
+    <string name="portal_settings_unsaved">有未儲存變更</string>
+    <string name="portal_settings_saved">變更已儲存</string>
+    <string name="portal_settings_upper_screen">上螢幕區域</string>
+    <string name="portal_settings_recording">正在錄製上螢幕</string>
+    <string name="portal_settings_view_hint">即時查看上螢幕區域</string>
+    <string name="portal_settings_touch_hint">單指觸碰會操作上螢幕</string>
+    <string name="portal_settings_touch_unavailable">互動權限尚未就緒</string>
+    <string name="portal_settings_display">顯示參數</string>
+    <string name="portal_settings_collapse">收合顯示參數</string>
+    <string name="portal_settings_expand">展開顯示參數</string>
+    <string name="portal_settings_region_diagram">上螢幕選區示意</string>
+    <string name="portal_settings_leave_title">鏡像視窗有未儲存的變更</string>
+    <string name="portal_settings_leave_hint">可返回鏡像視窗儲存，也可以放棄變更後離開。</string>
+    <string name="portal_settings_leave_discard">放棄變更並離開</string>
+    <string name="portal_settings_layout_changed">鏡像視窗版面已變更，請重新開啟鏡像視窗設定。</string>
+</resources>

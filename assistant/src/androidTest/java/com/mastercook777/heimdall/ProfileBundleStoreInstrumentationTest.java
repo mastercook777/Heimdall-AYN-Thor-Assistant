@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -31,6 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -39,10 +43,25 @@ public final class ProfileBundleStoreInstrumentationTest extends Instrumentation
     private Context target;
     private boolean canvasResizeOnly;
     private boolean slideshowModelOnly;
+    private boolean controllerComposerOnly;
+    private boolean localThemeOnly;
+    private boolean onlineDeliveryOnly;
+    private boolean thorMacroRepeatOnly;
+    private boolean guideRetrievalOnly;
 
     @Override
     public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        guideRetrievalOnly = arguments != null && "true".equalsIgnoreCase(
+                arguments.getString("guideRetrievalOnly", "false"));
+        thorMacroRepeatOnly = arguments != null
+                && "true".equals(arguments.getString("thorMacroRepeatOnly"));
+        onlineDeliveryOnly = arguments != null && "true".equalsIgnoreCase(
+                arguments.getString("onlineDeliveryOnly", "false"));
+        localThemeOnly = arguments != null
+                && "true".equalsIgnoreCase(arguments.getString("localThemeOnly", "false"));
+        controllerComposerOnly = arguments != null
+                && "true".equalsIgnoreCase(arguments.getString("controllerComposerOnly", "false"));
         canvasResizeOnly = arguments != null
                 && "true".equalsIgnoreCase(
                         arguments.getString("canvasResizeOnly", "false"));
@@ -58,6 +77,40 @@ public final class ProfileBundleStoreInstrumentationTest extends Instrumentation
         try {
             target = getTargetContext();
             assertNotNull(target);
+            if (guideRetrievalOnly) {
+                GuideRetrievalChecks.run();
+                result.putString("result", "Guide upper display, launch, session and retrieval checks passed");
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
+            if (thorMacroRepeatOnly) {
+                testMacroLoopSettingsSurviveCopyAndLegacyImport();
+                testThorMacroRepeatRuntime();
+                result.putString("result", "Macro repeat persistence, timeout and same-button stop passed");
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
+            if (onlineDeliveryOnly) {
+                testOnlineDeliveryContract();
+                result.putString("result", "Language pack overlay and Alpha manifest checks passed");
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
+            if (localThemeOnly) {
+                testLocalThemeLibraryContract();
+                result.putString("result", "Local theme library and system exit color checks passed");
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
+            if (controllerComposerOnly) {
+                testControllerSequenceSafetyPolicy();
+                testComposedControllerSequenceContract();
+                testRepeatedComposedButtonsContract();
+                testInterruptedComposedReplayReleasesHeldState();
+                result.putString("result", "Controller composer and replay checks passed");
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
             if (canvasResizeOnly) {
                 testCanvasCompositionSurvivesViewportResize();
                 result.putString("result", "Canvas viewport resize check passed");
@@ -72,16 +125,20 @@ public final class ProfileBundleStoreInstrumentationTest extends Instrumentation
                 return;
             }
             testHardwareMonitorModelContract();
+            runOnMainSync(this::testCrowdedGridKeepsHardwareMonitorReadable);
             testControllerSequenceSafetyPolicy();
             testComposedControllerSequenceContract();
+            testRepeatedComposedButtonsContract();
             testMacroCloneAndDispatchGateContract();
             testMacroLoopSettingsSurviveCopyAndLegacyImport();
             testPublicSponsorDocumentValidation();
+            testOnlineDeliveryContract();
             testInterruptedComposedReplayReleasesHeldState();
             testVirtualKeyboardTransportContract();
             testKeyboardPadModelContract();
             testQuickActionsModelContract();
             testThemeRegistryContract();
+            testLocalThemeLibraryContract();
             testProfileThemeBindingContract();
             testWidgetLayoutIdentityContract();
             testPortalModelAndInverseTransformContract();
@@ -104,6 +161,7 @@ public final class ProfileBundleStoreInstrumentationTest extends Instrumentation
             testDesktopProfileFallbackContract();
             testForegroundObservationClearAndUnicodeExportFilenameContract();
             testGameContextUserServiceLifetimeContract();
+            testGameContextForegroundScopeContract();
             testEdenGameContextIdentityAndResolverContract();
             testGameNativeCurrentStateGameContextContract();
             testPpssppPositiveLaunchGameContextContract();
@@ -128,6 +186,349 @@ public final class ProfileBundleStoreInstrumentationTest extends Instrumentation
             result.putString("stack", android.util.Log.getStackTraceString(failure));
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private void testThorMacroRepeatRuntime() throws InterruptedException {
+        assertTrue("Thor Direct must already be enabled", ThorDirectController.isEnabled(target));
+        ThorDirectController.autoStart(target);
+        long startupDeadline = android.os.SystemClock.elapsedRealtime() + 10_000;
+        while (!ThorDirectController.isReady(target)
+                && android.os.SystemClock.elapsedRealtime() < startupDeadline) {
+            Thread.sleep(100);
+        }
+        assertTrue("Thor Direct did not become ready", ThorDirectController.isReady(target));
+
+        exerciseThorMacroRepeat(1);
+        exerciseThorMacroRepeat(Macro.UNLIMITED_LOOP);
+    }
+
+    private void exerciseThorMacroRepeat(int seconds) throws InterruptedException {
+        Macro macro = new Macro("Wait-only repeat check",
+                Collections.singletonList(new MacroStep(MacroStep.TYPE_WAIT, "350ms")));
+        macro.loopMaxSeconds = seconds;
+        CountDownLatch finished = new CountDownLatch(1);
+        AtomicReference<String> stopStatus = new AtomicReference<>();
+        AtomicReference<String> failure = new AtomicReference<>();
+        InputBridge.Callback callback = new InputBridge.Callback() {
+            @Override public void onStatus(String message) { stopStatus.set(message); }
+            @Override public void onError(String message) { failure.set(message); }
+            @Override public void onMacroFinished(boolean cancelled) {
+                if (!cancelled) failure.compareAndSet(null, "Loop completed without cancellation");
+                finished.countDown();
+            }
+        };
+        AtomicReference<InputBridge.MacroDispatchResult> dispatch = new AtomicReference<>();
+        try {
+            runOnMainSync(() -> dispatch.set(InputBridge.dispatch(target, macro, true, true, callback)));
+            assertEquals(InputBridge.MacroDispatchResult.STARTED, dispatch.get());
+            assertTrue(InputBridge.isMacroLoopRunning(macro));
+            if (seconds == Macro.UNLIMITED_LOOP) {
+                assertTrue("Unlimited repeat stopped by itself", !finished.await(1400, TimeUnit.MILLISECONDS));
+                assertTrue(InputBridge.isMacroLoopRunning(macro));
+                runOnMainSync(() -> dispatch.set(InputBridge.dispatch(target, macro, true, true, callback)));
+                assertEquals(InputBridge.MacroDispatchResult.CANCEL_REQUESTED, dispatch.get());
+            }
+            assertTrue("Macro repeat never completed its stop", finished.await(3, TimeUnit.SECONDS));
+            assertEquals(null, failure.get());
+            assertEquals(target.getString(seconds == Macro.UNLIMITED_LOOP
+                    ? R.string.macro_loop_stopped : R.string.macro_loop_time_limit_reached, macro.label),
+                    stopStatus.get());
+            assertTrue("Macro execution slot remained occupied", !InputBridge.hasActiveMacroDispatch());
+        } finally {
+            runOnMainSync(InputBridge::stopActiveMacroLoop);
+        }
+    }
+
+    private void testOnlineDeliveryContract() throws Exception {
+        String zeros = String.format(Locale.ROOT, "%064d", 0);
+        int version = BuildConfig.VERSION_CODE;
+        JSONObject draft = new JSONObject()
+                .put("schema", 1).put("channel", "alpha")
+                .put("packageName", AlphaUpdates.PACKAGE)
+                .put("versionCode", version + 1).put("versionName", "0.6.0-alpha.1")
+                .put("size", 1024).put("sha256", zeros)
+                .put("notes", new JSONObject().put("en", "New release").put("zh-TW", "New TW release"));
+        AlphaUpdates.Release update = AlphaUpdates.parse(draft.toString().getBytes(StandardCharsets.UTF_8));
+        assertTrue(update.newerThan(version));
+        assertTrue(!update.newerThan(version + 1));
+        assertTrue(update.cnbUrl().endsWith("/-/releases/download/v0.6.0-alpha.1/heimdall-v0.6.0-alpha.1.apk"));
+        assertTrue(update.githubUrl().startsWith(OnlineDelivery.GITHUB_REPOSITORY));
+        assertEquals("New TW release", update.notesFor(Locale.forLanguageTag("zh-Hant-HK")));
+        assertTrue(!AlphaUpdates.enabled(target));
+        draft.put("packageName", "com.mastercook777.heimdall.debug");
+        try {
+            AlphaUpdates.parse(draft.toString().getBytes(StandardCharsets.UTF_8));
+            throw new AssertionError("A Debug APK channel was accepted");
+        } catch (org.json.JSONException expected) {
+            // Different package identities never share the update channel.
+        }
+        JSONObject pack = new JSONObject().put("schema", 1).put("tag", "zh-TW")
+                .put("label", "Traditional Chinese").put("revision", 1)
+                .put("minVersionCode", version).put("maxVersionCode", version)
+                .put("strings", new JSONObject().put("language_packs_open", "Online language pack")
+                        .put("update_installed_version", "Installed %1$s"))
+                .put("plurals", new JSONObject().put("macro_count",
+                        new JSONObject().put("other", "%1$d loaded macros")));
+        byte[] bytes = pack.toString().getBytes(StandardCharsets.UTF_8);
+        JSONObject entry = new JSONObject(pack.toString()).put("size", bytes.length)
+                .put("sha256", OnlineDelivery.sha256(bytes));
+        byte[] catalog = new JSONObject().put("schema", 1)
+                .put("languages", new JSONArray().put(entry)).toString().getBytes(StandardCharsets.UTF_8);
+        assertEquals(1, LanguagePack.parseCatalog(catalog, version).size());
+        assertEquals(0, LanguagePack.parseCatalog(catalog, version + 1).size());
+
+        android.content.res.Configuration config = new android.content.res.Configuration(
+                target.getResources().getConfiguration());
+        config.setLocale(Locale.forLanguageTag("zh-TW"));
+        File sandbox = new File(target.getCacheDir(), "online-delivery-" + System.nanoTime());
+        Context isolated = new ContextWrapper(target.createConfigurationContext(config)) {
+            @Override public File getNoBackupFilesDir() { return sandbox; }
+        };
+        File folder = new File(sandbox, "language_packs_v1");
+        assertTrue(folder.mkdirs());
+        File file = new File(folder, "zh-TW.json");
+        try {
+            try (FileOutputStream out = new FileOutputStream(file)) {
+                out.write(bytes);
+            }
+            LanguagePacks.select(isolated, "zh-TW");
+            assertEquals("Online language pack", UiText.string(isolated, R.string.language_packs_open));
+            assertEquals("Installed 1.2", UiText.string(isolated, R.string.update_installed_version, "1.2"));
+            assertEquals("3 loaded macros", UiText.quantity(isolated, R.plurals.macro_count, 3, 3));
+            assertEquals(isolated.getString(R.string.common_cancel),
+                    UiText.string(isolated, R.string.common_cancel));
+        } finally {
+            LanguagePacks.select(target, AppLanguageManager.currentLanguage(target));
+            file.delete();
+            folder.delete();
+            sandbox.delete();
+        }
+    }
+
+    private void testLocalThemeLibraryContract() throws Exception {
+        String prefix = "local-theme-test-" + System.nanoTime() + "-";
+        Context isolated = isolatedThemePreferences(prefix);
+        try {
+            HeimdallUi.clearActiveProfileTheme();
+            for (ThemeDefinition definition : ThemeRegistry.selectableThemes()) {
+                ThemePreviewContext preview = new ThemePreviewContext(isolated);
+                preview.theme = ThemeRegistry.resolve(definition.id);
+                assertExitRed(preview, definition.family == ThemeFamily.FREYA);
+                assertCustomAccentDetailContract(preview.theme);
+                assertCustomBorderTextContract(preview.theme);
+                assertTouchSurfaceContract(preview.theme);
+            }
+
+            String base = ThemeRegistry.ID_FREYA_ROSEWOOD;
+            CustomThemeStore.Recipe recipe = new CustomThemeStore.Recipe(
+                    base, 0xFF251683, null, 0xFF17BE72);
+            assertEquals(ThemeRegistry.ID_HEIMDALL_BLUE, HeimdallUi.theme(isolated));
+            CustomThemeStore.SavedTheme saved = CustomThemeStore.save(isolated, "  Local mint  ", recipe);
+            assertNotNull(saved);
+            assertEquals("Local mint", saved.name);
+            assertEquals(ThemeRegistry.ID_HEIMDALL_BLUE, HeimdallUi.theme(isolated));
+            assertEquals(0, CustomThemeStore.list(isolatedThemePreferences(prefix + "empty-")).size());
+            CustomThemeStore.SavedTheme reloaded = CustomThemeStore.find(isolated, saved.id);
+            assertNotNull(reloaded);
+            assertTrue(saved != reloaded);
+            assertEquals(base, reloaded.recipe.baseId);
+            assertEquals(recipe.background, reloaded.recipe.background);
+            assertEquals(null, reloaded.recipe.surface);
+            assertEquals(recipe.accent, reloaded.recipe.accent);
+            assertEquals(null, reloaded.recipe.border);
+            assertEquals(null, reloaded.recipe.text);
+            assertEquals(null, reloaded.recipe.touchSurface);
+            assertEquals(false, reloaded.recipe.matchAccentLighting);
+            assertEquals(ThemeRegistry.resolve(base).hardwareAccent, reloaded.theme.hardwareAccent);
+
+            GameProfile profile = new GameProfile("Local theme profile", "", "", Collections.emptyList());
+            profile.setThemeId(saved.id);
+            assertEquals(saved.id, GameProfile.fromJson(profile.toJson()).normalizedThemeId());
+            String exported = ProfileStore.profilesToExportJson(isolated,
+                    Collections.singletonList(profile), "");
+            assertEquals(base, ProfileStore.profilesFromJson(exported).get(0).normalizedThemeId());
+            assertEquals(saved.id, profile.normalizedThemeId());
+
+            HeimdallUi.setTheme(isolated, saved.id);
+            HeimdallUi.setActiveProfileTheme(saved.id);
+            assertEquals(saved.id, HeimdallUi.theme(isolated));
+            assertEquals(saved.id, HeimdallUi.globalTheme(isolated));
+            assertExitRed(isolated, true);
+            HeimdallUi.setActiveProfileTheme(ThemeRegistry.ID_HEIMDALL_AMBER);
+            assertEquals(ThemeRegistry.ID_HEIMDALL_AMBER, HeimdallUi.theme(isolated));
+            assertExitRed(isolated, false);
+            String absent = "local.00000000-0000-0000-0000-000000000000";
+            HeimdallUi.setActiveProfileTheme(absent);
+            assertEquals(saved.id, HeimdallUi.theme(isolated));
+            assertEquals(saved.id, HeimdallUi.effectiveThemeId(isolated, absent));
+
+            CustomThemeStore.Recipe edited = new CustomThemeStore.Recipe(
+                    ThemeRegistry.ID_FREYA_CELADON, null, null, 0xFFC141BA,
+                    0xFFB35623, 0xFF263C71, 0xFF548EB2, true);
+            CustomThemeStore.SavedTheme updated =
+                    CustomThemeStore.update(isolated, saved.id, "Renamed theme", edited);
+            assertNotNull(updated);
+            assertEquals(saved.id, updated.id);
+            assertEquals(1, CustomThemeStore.list(isolated).size());
+            assertEquals(updated.theme.palette.accent, HeimdallUi.accent(isolated));
+            assertEquals(saved.id, HeimdallUi.globalTheme(isolated));
+            assertEquals(saved.id, profile.normalizedThemeId());
+            CustomThemeStore.list(isolatedThemePreferences(prefix + "empty-"));
+            CustomThemeStore.SavedTheme updatedReloaded = CustomThemeStore.find(isolated, saved.id);
+            assertEquals("Renamed theme", updatedReloaded.name);
+            assertEquals(edited.border, updatedReloaded.recipe.border);
+            assertEquals(edited.text, updatedReloaded.recipe.text);
+            assertEquals(edited.touchSurface, updatedReloaded.recipe.touchSurface);
+            assertEquals(updated.theme.componentColors.inputFaceIdleTop,
+                    updatedReloaded.theme.componentColors.inputFaceIdleTop);
+            assertTrue(updatedReloaded.recipe.matchAccentLighting);
+            assertEquals(0xFF0000FF, ThemeJoystickLighting.matchAccentColor(
+                    0xFFFFFFFF, 0xFF0000FF));
+            assertEquals(0xFF400040, ThemeJoystickLighting.matchAccentColor(
+                    0xFF404020, 0xFFFF00FF));
+            assertEquals(0xFF404020, ThemeJoystickLighting.matchAccentColor(
+                    0xFF404020, 0xFF000000));
+            assertEquals(ThemeJoystickLighting.matchAccentColor(
+                    ThemeRegistry.resolve(edited.baseId).hardwareAccent, edited.accent),
+                    updatedReloaded.theme.hardwareAccent);
+
+            HeimdallUi.setActiveProfileTheme(profile.normalizedThemeId());
+            assertTrue(CustomThemeStore.delete(isolated, saved.id));
+            assertEquals(null, CustomThemeStore.find(isolated, saved.id));
+            assertEquals(0, CustomThemeStore.list(isolated).size());
+            assertEquals(false, CustomThemeStore.delete(isolated, saved.id));
+            assertEquals(null, CustomThemeStore.update(isolated, saved.id, "Gone", edited));
+            CustomThemeStore.list(isolatedThemePreferences(prefix + "empty-"));
+            assertEquals(edited.baseId, HeimdallUi.theme(isolated));
+            assertEquals(edited.baseId, HeimdallUi.globalTheme(isolated));
+            assertEquals(saved.id, profile.normalizedThemeId());
+            String exportedAfterDelete = ProfileStore.profilesToExportJson(isolated,
+                    Collections.singletonList(profile), "");
+            assertEquals(edited.baseId,
+                    ProfileStore.profilesFromJson(exportedAfterDelete).get(0).normalizedThemeId());
+        } finally {
+            HeimdallUi.clearActiveProfileTheme();
+            target.deleteSharedPreferences(prefix + "heimdall_custom_themes");
+            target.deleteSharedPreferences(prefix + "heimdall_ui");
+        }
+    }
+
+    private void assertCustomAccentDetailContract(ResolvedTheme base) {
+        ResolvedTheme custom = CustomThemeColors.generate(base,
+                new CustomThemeStore.Recipe(base.id(), null, null, 0xFF25AD72)).theme;
+        ThemeComponentColors old = base.componentColors;
+        ThemeComponentColors colors = custom.componentColors;
+        int accent = custom.palette.activeInput;
+        assertTinted(accent, old.precisionReticleCenter, colors.precisionReticleCenter);
+        assertTinted(accent, old.precisionReticleInnerIdle, colors.precisionReticleInnerIdle);
+        assertTinted(accent, old.precisionReticleOuterIdle, colors.precisionReticleOuterIdle);
+        assertTinted(accent, old.precisionReticleOuterActive, colors.precisionReticleOuterActive);
+        assertTinted(accent, old.inputFocusCornerIdle, colors.inputFocusCornerIdle);
+        assertTinted(accent, old.inputFocusCornerActive, colors.inputFocusCornerActive);
+        assertTinted(accent, old.inputCenterHalo, colors.inputCenterHalo);
+        assertTinted(accent, old.inputCenterRing, colors.inputCenterRing);
+        assertTinted(accent, old.inputCenterAccentRing, colors.inputCenterAccentRing);
+        assertTinted(accent, base.palette.inputCenter, custom.palette.inputCenter);
+        assertTinted(custom.palette.volumeActive, old.quickVolumeThumbIdle, colors.quickVolumeThumbIdle);
+        assertTrue(colors.quickVolumeThumbIdle != colors.quickVolumeThumbPressed);
+        assertEquals(old.quickVolumeThumbEdge, colors.quickVolumeThumbEdge);
+        assertTinted(custom.palette.accent, old.canvasPressedEdge, colors.canvasPressedEdge);
+        if (base.family() == ThemeFamily.HEIMDALL) {
+            assertTrue(custom.glassColors.rightStickCapActiveEdge
+                    != base.glassColors.rightStickCapActiveEdge);
+            assertTinted(accent, base.glassColors.virtualMousePressed[0],
+                    custom.glassColors.virtualMousePressed[0]);
+            assertEquals(base.glassColors.rightStickCapIdleEdge, custom.glassColors.rightStickCapIdleEdge);
+        }
+        assertTrue(base.materials == custom.materials);
+        ResolvedTheme backgroundOnly = CustomThemeColors.generate(base,
+                new CustomThemeStore.Recipe(base.id(), 0xFF635225, null, null)).theme;
+        assertEquals(old.quickVolumeThumbIdle, backgroundOnly.componentColors.quickVolumeThumbIdle);
+        assertEquals(old.inputFocusCornerIdle, backgroundOnly.componentColors.inputFocusCornerIdle);
+        assertEquals(base.palette.inputCenter, backgroundOnly.palette.inputCenter);
+    }
+
+    private void assertTouchSurfaceContract(ResolvedTheme base) {
+        int materialSeed = base.family() == ThemeFamily.FREYA ? 0xFFF48256 : 0xFF5E36D0;
+        int touchSeed = base.family() == ThemeFamily.FREYA ? 0xFF156AD2 : 0xFF51BC54;
+        ResolvedTheme linked = CustomThemeColors.generate(base,
+                new CustomThemeStore.Recipe(base.id(), null, materialSeed, null)).theme;
+        ResolvedTheme overridden = CustomThemeColors.generate(base, new CustomThemeStore.Recipe(
+                base.id(), null, materialSeed, null, null, null, touchSeed, false)).theme;
+        ResolvedTheme standalone = CustomThemeColors.generate(base, new CustomThemeStore.Recipe(
+                base.id(), null, null, null, null, null, touchSeed, false)).theme;
+        assertTrue(standalone.componentColors.inputFaceIdleTop != base.componentColors.inputFaceIdleTop);
+        assertTrue(linked.componentColors.inputFaceIdleTop != base.componentColors.inputFaceIdleTop);
+        assertTrue(linked.componentColors.inputFaceIdleTop != overridden.componentColors.inputFaceIdleTop);
+        assertTrue(linked.componentColors.inputFaceActiveBottom != overridden.componentColors.inputFaceActiveBottom);
+        assertEquals(standalone.componentColors.inputFaceIdleTop, overridden.componentColors.inputFaceIdleTop);
+        assertEquals(standalone.componentColors.inputFaceActiveBottom, overridden.componentColors.inputFaceActiveBottom);
+        assertEquals(linked.palette.surfaceRaised, overridden.palette.surfaceRaised);
+        assertEquals(linked.palette.edgeNeutral, overridden.palette.edgeNeutral);
+        assertEquals(linked.hardwareAccent, overridden.hardwareAccent);
+        assertEquals(linked.componentColors.inputDepthOuter, overridden.componentColors.inputDepthOuter);
+        assertTinted(overridden.palette.activeInput, base.componentColors.touchPointHalo,
+                overridden.componentColors.touchPointHalo);
+        assertTrue(base.materials == overridden.materials);
+        assertTrue(base.semanticStates == overridden.semanticStates);
+    }
+
+    private void assertCustomBorderTextContract(ResolvedTheme base) {
+        ResolvedTheme borderOnly = CustomThemeColors.generate(base, new CustomThemeStore.Recipe(
+                base.id(), null, null, null, 0xFF11C466, null, false)).theme;
+        if (base.family() == ThemeFamily.FREYA) {
+            assertTrue(base.cncColors.menuEdge != borderOnly.cncColors.menuEdge);
+            assertTrue(base.cncColors.touchBorder.rim[2] != borderOnly.cncColors.touchBorder.rim[2]);
+            ThemeCncColors.Surface old = base.cncColors.surface(ThemeCncColors.RAISED);
+            ThemeCncColors.Surface tinted = borderOnly.cncColors.surface(ThemeCncColors.RAISED);
+            assertTrue(old.keyline != tinted.keyline);
+            assertEquals(old.faceTop, tinted.faceTop);
+            assertEquals(base.cncColors.fullscreenToolbarEdgeTop,
+                    borderOnly.cncColors.fullscreenToolbarEdgeTop);
+        } else {
+            ThemeGlassColors.Surface old = base.glassColors.surface(ThemeGlassColors.MODULE);
+            ThemeGlassColors.Surface tinted = borderOnly.glassColors.surface(ThemeGlassColors.MODULE);
+            assertTrue(old.edgeTop != tinted.edgeTop);
+            assertEquals(old.top, tinted.top);
+            assertTrue(base.glassColors.surface(ThemeGlassColors.MEDIA_FRAME)
+                    == borderOnly.glassColors.surface(ThemeGlassColors.MEDIA_FRAME));
+        }
+        assertEquals(base.palette.textPrimary, borderOnly.palette.textPrimary);
+        assertEquals(base.palette.accentStrong, borderOnly.palette.accentStrong);
+        ResolvedTheme textOnly = CustomThemeColors.generate(base, new CustomThemeStore.Recipe(
+                base.id(), null, null, null, null,
+                base.family() == ThemeFamily.FREYA ? 0xFF897CDE : 0xFFB4DB56, false)).theme;
+        assertTrue(base.palette.textPrimary != textOnly.palette.textPrimary);
+        assertEquals(base.palette.edgeNeutral, textOnly.palette.edgeNeutral);
+        assertEquals(base.palette.accent, textOnly.palette.accent);
+        assertEquals(base.hardwareAccent, textOnly.hardwareAccent);
+        assertTrue(base.materials == textOnly.materials);
+    }
+
+    private void assertTinted(int tint, int original, int actual) {
+        assertEquals((original & 0xFF000000) | (tint & 0x00FFFFFF), actual);
+    }
+
+    private Context isolatedThemePreferences(String prefix) {
+        return new ContextWrapper(target) {
+            @Override public Context getApplicationContext() {
+                return this;
+            }
+
+            @Override public SharedPreferences getSharedPreferences(String name, int mode) {
+                return target.getSharedPreferences(prefix + name, mode);
+            }
+        };
+    }
+
+    private void assertExitRed(Context context, boolean freya) {
+        ColorStateList power = HeimdallUi.exitActionIconTint(context);
+        int idle = freya ? 0xFFB33F49 : 0xFFD27E82;
+        assertEquals(idle, power.getDefaultColor());
+        assertEquals(freya ? 0xFFC8494E : 0xFFEA7175,
+                power.getColorForState(new int[]{android.R.attr.state_enabled,
+                        android.R.attr.state_pressed}, 0));
+        assertEquals((idle & 0x00FFFFFF) | 0x66000000, power.getColorForState(new int[0], 0));
     }
 
     public void testVirtualKeyboardTransportContract() {
@@ -500,7 +901,7 @@ public final class ProfileBundleStoreInstrumentationTest extends Instrumentation
                 ThemeCncColors.RAISED).roleColor);
         assertEquals(0xFFD1D1C7, celadon.cncColors.surface(
                 ThemeCncColors.INSET).roleColor);
-        assertEquals(0xFFE6E2DA, celadon.cncColors.surface(
+        assertEquals(0xFFE2DFD7, celadon.cncColors.surface(
                 ThemeCncColors.CONTROL).roleColor);
         assertEquals(0xFFE1DED7, celadon.cncColors.surface(
                 ThemeCncColors.FIELD).roleColor);
@@ -514,7 +915,7 @@ public final class ProfileBundleStoreInstrumentationTest extends Instrumentation
         assertEquals(celadon.componentColors.inputFaceIdleBottom,
                 celadon.componentColors.inputFaceActiveBottom);
         assertEquals(0x22545F5A, celadon.componentColors.inputDepthOuter);
-        assertEquals(0xFF557B67, celadon.componentColors.keyboard.lockedText);
+        assertEquals(0xFF2E3431, celadon.componentColors.keyboard.lockedText);
         assertEquals(0xE04EA1FF, blue.componentColors.dockIndicator);
         assertEquals(0xE0F08A2A, white.componentColors.dockIndicator);
         assertEquals(0xFF18212B, blue.componentColors.flatSurfaceFill);
@@ -1084,6 +1485,7 @@ public final class ProfileBundleStoreInstrumentationTest extends Instrumentation
         assertEquals(1.5f, sixtyFps.zoom);
         assertEquals(60, sixtyFps.fps);
 
+        interactive.magnifierShape = WidgetLayout.MAGNIFIER_SHAPE_RECTANGLE;
         interactive.magnifierAspectRatio = 0.75f;
         assertEquals(1.6f,
                 WidgetLayout.magnifierRegionSelectionAspectRatio(interactive, 1.6f));
@@ -1294,6 +1696,31 @@ public final class ProfileBundleStoreInstrumentationTest extends Instrumentation
 
         customPrefs.edit().clear().commit();
         siliconFlowPrefs.edit().clear().commit();
+    }
+
+    private void testCrowdedGridKeepsHardwareMonitorReadable() {
+        WidgetLayout grid = new WidgetLayout();
+        WidgetLayout.Item macros = new WidgetLayout.Item(WidgetLayout.TYPE_MACRO_GROUP, 5, 0, 7, 6);
+        grid.items.add(new WidgetLayout.Item(WidgetLayout.TYPE_TOUCHPAD, 0, 0, 5, 8));
+        grid.items.add(macros);
+        grid.items.add(new WidgetLayout.Item(WidgetLayout.TYPE_QUICK_ACTIONS, 5, 6, 7, 2));
+        WidgetGridEditor editor = new WidgetGridEditor(target, new WidgetGridEditor.Host() {
+            @Override public WidgetLayout currentLayout() { return grid; }
+            @Override public WidgetLayout editableLayout() { return grid; }
+            @Override public void replaceDraftLayout(WidgetLayout layout) { }
+            @Override public void showDebug(String message) { }
+            @Override public void showError(String message) { throw new AssertionError(message); }
+            @Override public void onSelectionChanged(WidgetLayout.Item item) { }
+        });
+        assertTrue(editor.addWidget(WidgetLayout.TYPE_HARDWARE_MONITOR));
+        WidgetLayout.Item monitor = grid.findItem(WidgetLayout.TYPE_HARDWARE_MONITOR);
+        assertNotNull(monitor);
+        assertEquals(5, monitor.w);
+        assertEquals(2, monitor.h);
+        assertEquals(5, monitor.x);
+        assertEquals(4, monitor.y);
+        assertEquals(7, macros.w);
+        assertEquals(4, macros.h);
     }
 
     public void testHardwareMonitorModelContract() throws Exception {
@@ -1924,12 +2351,31 @@ public final class ProfileBundleStoreInstrumentationTest extends Instrumentation
                 Arrays.asList(first, second), 0, foreground, contextB));
     }
 
+    public void testGameContextForegroundScopeContract() {
+        String retroArch = "com.retroarch.aarch64";
+        String ppsspp = "org.ppsspp.ppsspp";
+        ForegroundAppTracker.Snapshot upper = new ForegroundAppTracker.Snapshot(
+                retroArch, "", "", 0, 100L);
+        ForegroundAppTracker.Snapshot lower = new ForegroundAppTracker.Snapshot(
+                retroArch, "", "", 4, 200L);
+        ForegroundAppTracker.Snapshot switched = new ForegroundAppTracker.Snapshot(
+                ppsspp, "", "", 0, 300L);
+        ForegroundAppTracker.Snapshot ordinary = new ForegroundAppTracker.Snapshot(
+                "com.example.game", "", "", 0, 400L);
+        assertTrue(ShizukuGameContextController.scopeMatches(retroArch, upper));
+        assertFalse(ShizukuGameContextController.scopeMatches(retroArch, lower));
+        assertFalse(ShizukuGameContextController.scopeMatches(retroArch, null));
+        assertFalse(ShizukuGameContextController.scopeMatches(retroArch, switched));
+        assertTrue(ShizukuGameContextController.scopeMatches(ppsspp, switched));
+        assertFalse(ShizukuGameContextController.scopeMatches(ordinary.packageName, ordinary));
+    }
+
     public void testGameContextUserServiceLifetimeContract() throws Exception {
-        assertEquals("game_context_v16",
+        assertEquals("game_context_v17",
                 ShizukuGameContextController.SERVICE_PROCESS_SUFFIX);
-        assertEquals("heimdall_game_context_v16",
+        assertEquals("heimdall_game_context_v17",
                 ShizukuGameContextController.SERVICE_TAG);
-        assertEquals(15, ShizukuGameContextController.SERVICE_VERSION);
+        assertEquals(16, ShizukuGameContextController.SERVICE_VERSION);
         assertEquals("heimdall_native_controller_v14",
                 ShizukuNativeController.SERVICE_TAG);
         assertEquals(14, ShizukuNativeController.SERVICE_VERSION);
@@ -2540,6 +2986,85 @@ public final class ProfileBundleStoreInstrumentationTest extends Instrumentation
                 GamepadSequenceComposer.clampHold(20_000));
     }
 
+    public void testRepeatedComposedButtonsContract() {
+        for (int encoding : new int[]{GamepadSequenceComposer.DPAD_KEYS,
+                GamepadSequenceComposer.DPAD_HAT}) {
+            List<GamepadSequenceComposer.Frame> frames = new ArrayList<>();
+            for (int button : new int[]{308, 308, 308, 307}) {
+                frames.add(new GamepadSequenceComposer.Frame(-1, 0,
+                        Collections.singletonList(button)));
+            }
+            String combo = GamepadSequenceComposer.build(frames, encoding, 80, 60, 40);
+            assertEquals(380, (int) GamepadSequencePolicy.inspect(combo).replayDurationMs);
+            assertEquals(380, (int) GamepadSequenceComposer.durationMs(frames, 80, 60, 40));
+            GamepadSequenceComposer.EditableSequence restored =
+                    GamepadSequenceComposer.parseEditable(combo);
+            assertNotNull(restored);
+            assertEquals(4, restored.frames.size());
+            assertEquals(40, restored.repeatGapMs);
+            assertEquals(combo, GamepadSequenceComposer.build(restored.frames, encoding,
+                    restored.frameIntervalMs, restored.finalHoldMs, restored.repeatGapMs));
+            List<String> emitted = new ArrayList<>();
+            assertTrue(ShizukuGamepadSequenceReplay.replay(combo, frame -> {
+                emitted.add(frame);
+                return "ok";
+            }).contains("sequence ok"));
+            assertEquals(7, emitted.size());
+            assertEquals("seq:1,308,0,0;0,0,0,0", emitted.get(1));
+            assertEquals("seq:1,308,1,0;0,0,0,0", emitted.get(2));
+            assertEquals("seq:1,308,0,0;0,0,0,0", emitted.get(3));
+            assertEquals("seq:1,308,1,0;0,0,0,0", emitted.get(4));
+
+            List<String> interruptedFrames = new ArrayList<>();
+            String interrupted = ShizukuGamepadSequenceReplay.replay(combo, frame -> {
+                interruptedFrames.add(frame);
+                if (interruptedFrames.size() == 2) Thread.currentThread().interrupt();
+                return "ok";
+            });
+            assertTrue(interrupted.contains("interrupted"));
+            Thread.interrupted();
+            assertEquals(3, interruptedFrames.size());
+            assertTrue(interruptedFrames.get(2).contains(encoding
+                    == GamepadSequenceComposer.DPAD_HAT ? "3,16,0,0" : "1,546,0,0"));
+
+            // Existing seq: payloads remain continuous until the owner changes the gap.
+            String legacy = GamepadSequenceComposer.build(frames, encoding, 80, 60);
+            GamepadSequenceComposer.EditableSequence old =
+                    GamepadSequenceComposer.parseEditable(legacy);
+            assertNotNull(old);
+            assertEquals(0, old.repeatGapMs);
+
+            List<GamepadSequenceComposer.Frame> chord = java.util.Arrays.asList(
+                    new GamepadSequenceComposer.Frame(-1, 0,
+                            java.util.Arrays.asList(304, 308), 1_200),
+                    new GamepadSequenceComposer.Frame(-1, 1,
+                            java.util.Arrays.asList(308, 307)));
+            String held = GamepadSequenceComposer.build(chord, encoding, 80, 60, 32);
+            GamepadSequenceComposer.EditableSequence heldRestored =
+                    GamepadSequenceComposer.parseEditable(held);
+            assertNotNull(heldRestored);
+            assertEquals(1_200, heldRestored.frames.get(0).holdOverrideMs);
+            assertEquals(1_292, (int) GamepadSequencePolicy.inspect(held).replayDurationMs);
+            assertEquals(held, GamepadSequenceComposer.build(heldRestored.frames, encoding,
+                    heldRestored.frameIntervalMs, heldRestored.finalHoldMs,
+                    heldRestored.repeatGapMs));
+            assertEquals(held, GamepadSequenceComposer.build(
+                    GamepadSequenceComposer.mirrorHorizontally(
+                            GamepadSequenceComposer.mirrorHorizontally(heldRestored.frames)),
+                    encoding, heldRestored.frameIntervalMs, heldRestored.finalHoldMs,
+                    heldRestored.repeatGapMs));
+        }
+        List<GamepadSequenceComposer.Frame> overlong = new ArrayList<>();
+        for (int i = 0; i < GamepadSequenceComposer.MAX_FRAMES; i++) {
+            overlong.add(new GamepadSequenceComposer.Frame(0, 0,
+                    Collections.singletonList(308)));
+        }
+        String sequence = GamepadSequenceComposer.build(overlong, 0, 250, 250, 200);
+        assertTrue(GamepadSequencePolicy.inspect(sequence).exceedsReplayLimits());
+        assertEquals(10_600, (int) GamepadSequenceComposer.durationMs(
+                overlong, 250, 250, 200));
+    }
+
     public void testMacroCloneAndDispatchGateContract() {
         List<GamepadSequenceComposer.Frame> heldFrames = new ArrayList<>();
         heldFrames.add(new GamepadSequenceComposer.Frame(-1, 0,
@@ -2621,7 +3146,15 @@ public final class ProfileBundleStoreInstrumentationTest extends Instrumentation
         legacy.remove("loopMaxSeconds");
         assertEquals(0, Macro.fromJson(legacy).loopMaxSeconds);
         legacy.put("loopMaxSeconds", 3600);
-        assertEquals(Macro.MAX_LOOP_SECONDS, Macro.fromJson(legacy).loopMaxSeconds);
+        assertEquals(3600, Macro.fromJson(legacy).loopMaxSeconds);
+        assertEquals(7, Macro.normalizeLoopSeconds(7));
+        assertEquals(0, Macro.normalizeLoopSeconds(-9));
+        original.loopMaxSeconds = Macro.UNLIMITED_LOOP;
+        Macro unlimited = Macro.fromJson(original.toJson());
+        assertEquals(Macro.UNLIMITED_LOOP, unlimited.loopMaxSeconds);
+        assertTrue(unlimited.isLoopEnabled());
+        copied.overwriteFrom(unlimited);
+        assertEquals(Macro.UNLIMITED_LOOP, copied.loopMaxSeconds);
     }
 
     public void testPublicSponsorDocumentValidation() throws Exception {

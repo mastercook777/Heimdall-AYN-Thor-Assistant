@@ -198,11 +198,10 @@ final class CanvasSlideshowEditor extends LinearLayout {
     private void refresh() {
         if (released) return;
         selected = Math.max(0, Math.min(selected, draft.slides.size() - 1));
-        summary.setText(getResources().getString(R.string.canvas_slideshow_count,
+        summary.setText(UiText.string(getContext(), R.string.canvas_slideshow_count,
                 draft.slides.size(), CanvasConfig.MAX_SLIDES));
         saveButton.setEnabled(!draft.slides.isEmpty());
-        intervalButton.setText(getResources().getString(
-                R.string.canvas_slideshow_interval_value, draft.slideSeconds));
+        intervalButton.setText(UiText.string(getContext(), R.string.canvas_slideshow_interval_value, draft.slideSeconds));
         int transitionLabel = R.string.canvas_slideshow_transition_none;
         if (CanvasConfig.TRANSITION_FADE.equals(draft.slideTransition)) {
             transitionLabel = R.string.canvas_slideshow_transition_fade;
@@ -235,8 +234,7 @@ final class CanvasSlideshowEditor extends LinearLayout {
             LayoutParams params = new LayoutParams(-1, dp(80));
             params.setMargins(0, dp(3), 0, dp(3));
             rows.addView(row, params);
-            TextView number = labelText(getResources().getString(
-                    R.string.canvas_slideshow_slide_number, i + 1), 13, i == selected);
+            TextView number = labelText(UiText.string(getContext(), R.string.canvas_slideshow_slide_number, i + 1), 13, i == selected);
             row.setOnClickListener(view -> { selected = index; refresh(); });
             row.addView(number, new LayoutParams(-1, dp(25)));
             LinearLayout buttons = horizontal();
@@ -272,7 +270,7 @@ final class CanvasSlideshowEditor extends LinearLayout {
     }
 
     private TextView label(int res, int size, boolean bold) {
-        return labelText(getResources().getString(res), size, bold);
+        return labelText(UiText.string(getContext(), res), size, bold);
     }
 
     private TextView labelText(String value, int size, boolean bold) {

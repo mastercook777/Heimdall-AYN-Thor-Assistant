@@ -18,7 +18,7 @@ public final class Macro {
     public String iconKey;
     public int loopMaxSeconds;
     public static final int DEFAULT_LOOP_SECONDS = 60;
-    public static final int MAX_LOOP_SECONDS = 300;
+    public static final int UNLIMITED_LOOP = -1;
     public final List<MacroStep> steps = new ArrayList<>();
 
     public Macro(String label, List<MacroStep> steps) {
@@ -97,7 +97,7 @@ public final class Macro {
         highlighted = ROLE_PRIMARY.equals(role);
         object.put("role", role);
         object.put("highlighted", highlighted);
-        if (loopMaxSeconds > 0) {
+        if (isLoopEnabled()) {
             object.put("loopMaxSeconds", normalizeLoopSeconds(loopMaxSeconds));
         }
         if (iconKey != null && iconKey.trim().length() > 0) {
@@ -138,7 +138,11 @@ public final class Macro {
     }
 
     public static int normalizeLoopSeconds(int seconds) {
-        return seconds <= 0 ? 0 : Math.min(MAX_LOOP_SECONDS, Math.max(10, seconds));
+        return seconds == UNLIMITED_LOOP ? UNLIMITED_LOOP : Math.max(0, seconds);
+    }
+
+    public boolean isLoopEnabled() {
+        return normalizeLoopSeconds(loopMaxSeconds) != 0;
     }
 
     public String normalizedRole() {

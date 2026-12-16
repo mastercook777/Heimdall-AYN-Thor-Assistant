@@ -499,7 +499,7 @@ final class ProfileBundleStore {
         AssetCollector collector = new AssetCollector(context, request, stagingDirectory);
         JSONObject profileRoot;
         try {
-            profileRoot = new JSONObject(ProfileStore.profilesToExportJson(profiles, exportedAt));
+            profileRoot = new JSONObject(ProfileStore.profilesToExportJson(context, profiles, exportedAt));
             rewriteExportReferences(context, profileRoot, collector);
         } catch (JSONException ex) {
             throw new Failure(ErrorCode.INVALID_FORMAT, "Profile data", ex);

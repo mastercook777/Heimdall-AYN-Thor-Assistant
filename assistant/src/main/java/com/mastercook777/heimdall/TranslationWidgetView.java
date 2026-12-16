@@ -54,7 +54,7 @@ final class TranslationWidgetView extends FrameLayout {
         userPaused = initiallyPaused;
         setClickable(true);
         setLongClickable(true);
-        setContentDescription(context.getString(
+        setContentDescription(UiText.string(context,
                 R.string.translation_widget_content_description));
 
         FrameLayout displayFrame = new FrameLayout(context);
@@ -95,7 +95,7 @@ final class TranslationWidgetView extends FrameLayout {
         content.addView(header, new LinearLayout.LayoutParams(-1, dp(32)));
 
         TextView directionText = new TextView(context);
-        directionText.setText(context.getString(R.string.translation_direction,
+        directionText.setText(UiText.string(context, R.string.translation_direction,
                 TranslationConfig.sourceCode(config.ocrScript),
                 TranslationConfig.targetCode(config.targetLanguage)));
         directionText.setTextSize(HeimdallUi.TYPE_HELP);
@@ -110,7 +110,7 @@ final class TranslationWidgetView extends FrameLayout {
         regionControl.setImageResource(R.drawable.ic_region_select);
         regionControl.setImageTintList(ColorStateList.valueOf(
                 HeimdallUi.mutedTextColor(context)));
-        regionControl.setContentDescription(context.getString(
+        regionControl.setContentDescription(UiText.string(context,
                 R.string.translation_quick_select_region));
         regionControl.setBackground(HeimdallUi.isFreyaFamily(context)
                 ? HeimdallUi.cncShallowInset(context, HeimdallUi.RADIUS_BUTTON)
@@ -134,7 +134,7 @@ final class TranslationWidgetView extends FrameLayout {
         header.addView(runtimeControl, new LinearLayout.LayoutParams(dp(32), dp(32)));
 
         translationText = new TextView(context);
-        translationText.setText(R.string.translation_waiting_text);
+        UiText.setText(translationText, R.string.translation_waiting_text);
         translationText.setTextSize(config.textSizeSp());
         translationText.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         translationText.setTextColor(HeimdallUi.translationTextColor(context));

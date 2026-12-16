@@ -228,15 +228,15 @@ public final class CoordinateCaptureActivity extends Activity {
                     ? getString(translationRegion ? R.string.capture_instruction_translation_region
                             : R.string.capture_instruction_region)
                     : MODE_SWIPE.equals(mode)
-                    ? getString(R.string.capture_instruction_swipe)
+                    ? UiText.string(CoordinateCaptureActivity.this, R.string.capture_instruction_swipe)
                     : (MODE_HOLD.equals(mode)
-                    ? getString(R.string.capture_instruction_hold)
-                    : getString(R.string.capture_instruction_tap)),
+                    ? UiText.string(CoordinateCaptureActivity.this, R.string.capture_instruction_hold)
+                    : UiText.string(CoordinateCaptureActivity.this, R.string.capture_instruction_tap)),
                     36, 96, paint);
             canvas.drawText(MODE_REGION.equals(mode)
-                    ? (lockAspect ? getString(R.string.capture_display_target_status, displayId,
-                            targetAspectRatio) : getString(R.string.capture_display_status, displayId))
-                    : getString(R.string.capture_display_status, displayId), 36, 126, paint);
+                    ? (lockAspect ? UiText.string(CoordinateCaptureActivity.this, R.string.capture_display_target_status, displayId,
+                            targetAspectRatio) : UiText.string(CoordinateCaptureActivity.this, R.string.capture_display_status, displayId))
+                    : UiText.string(CoordinateCaptureActivity.this, R.string.capture_display_status, displayId), 36, 126, paint);
 
             if (MODE_REGION.equals(mode) && downX >= 0 && downY >= 0
                     && currentX >= 0 && currentY >= 0) {
@@ -271,7 +271,7 @@ public final class CoordinateCaptureActivity extends Activity {
                 paint.setColor(primaryColor);
                 canvas.drawCircle(downX, downY, 20, paint);
                 paint.setTextSize(20);
-                canvas.drawText(getString(R.string.capture_point_start,
+                canvas.drawText(UiText.string(CoordinateCaptureActivity.this, R.string.capture_point_start,
                         Math.round(downX), Math.round(downY)), downX + 28, downY + 8, paint);
             }
             if (currentX >= 0 && currentY >= 0) {
@@ -284,7 +284,7 @@ public final class CoordinateCaptureActivity extends Activity {
                     paint.setStyle(Paint.Style.FILL);
                 }
                 paint.setTextSize(20);
-                canvas.drawText(getString(R.string.capture_point_end,
+                canvas.drawText(UiText.string(CoordinateCaptureActivity.this, R.string.capture_point_end,
                         Math.round(currentX), Math.round(currentY)),
                         currentX + 28, currentY + 8, paint);
             }
@@ -346,8 +346,8 @@ public final class CoordinateCaptureActivity extends Activity {
                     getWidth() - margin, margin + buttonHeight);
             cancelButton.set(confirmButton.left - gap - buttonWidth, margin,
                     confirmButton.left - gap, margin + buttonHeight);
-            drawControl(canvas, cancelButton, getString(R.string.common_cancel), false);
-            drawControl(canvas, confirmButton, getString(R.string.capture_confirm_apply), true);
+            drawControl(canvas, cancelButton, UiText.string(CoordinateCaptureActivity.this, R.string.common_cancel), false);
+            drawControl(canvas, confirmButton, UiText.string(CoordinateCaptureActivity.this, R.string.capture_confirm_apply), true);
 
             paint.setColor(textColor);
             paint.setTextSize(19);

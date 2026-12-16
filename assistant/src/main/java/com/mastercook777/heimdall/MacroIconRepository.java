@@ -71,79 +71,79 @@ final class MacroIconRepository {
 
     static MacroIconOption defaultOption(Context context) {
         return MacroIconOption.resource(BUILTIN_PREFIX + "default",
-                R.drawable.ic_macro_default, context.getString(R.string.macro_icon_default));
+                R.drawable.ic_macro_default, UiText.string(context, R.string.macro_icon_default));
     }
 
     static List<MacroIconOption> builtInOptions(Context context) {
         List<MacroIconOption> options = new ArrayList<>();
         options.add(defaultOption(context));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "combo",
-                R.drawable.ic_macro_combo, context.getString(R.string.macro_icon_combo)));
+                R.drawable.ic_macro_combo, UiText.string(context, R.string.macro_icon_combo)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "save",
-                R.drawable.ic_macro_save, context.getString(R.string.macro_icon_save)));
+                R.drawable.ic_macro_save, UiText.string(context, R.string.macro_icon_save)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "load",
-                R.drawable.ic_macro_load, context.getString(R.string.macro_icon_load)));
+                R.drawable.ic_macro_load, UiText.string(context, R.string.macro_icon_load)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "fast_forward",
                 R.drawable.ic_macro_fast_forward,
-                context.getString(R.string.macro_icon_fast_forward)));
+                UiText.string(context, R.string.macro_icon_fast_forward)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "peak_left",
-                R.drawable.ic_macro_peak_left, context.getString(R.string.macro_icon_peek_left)));
+                R.drawable.ic_macro_peak_left, UiText.string(context, R.string.macro_icon_peek_left)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "peak_right",
-                R.drawable.ic_macro_peak_right, context.getString(R.string.macro_icon_peek_right)));
+                R.drawable.ic_macro_peak_right, UiText.string(context, R.string.macro_icon_peek_right)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "shoulder_l1",
                 R.drawable.ic_macro_l1, "L1"));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "shoulder_r1",
                 R.drawable.ic_macro_r1, "R1"));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "skill",
-                R.drawable.ic_macro_skill, context.getString(R.string.macro_icon_skill)));
+                R.drawable.ic_macro_skill, UiText.string(context, R.string.macro_icon_skill)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "ultimate",
-                R.drawable.ic_macro_ultimate, context.getString(R.string.macro_icon_ultimate)));
+                R.drawable.ic_macro_ultimate, UiText.string(context, R.string.macro_icon_ultimate)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "operator_utility",
                 R.drawable.ic_macro_utility, "Utility"));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "gamepad",
-                R.drawable.ic_macro_gamepad, context.getString(R.string.macro_icon_gamepad)));
+                R.drawable.ic_macro_gamepad, UiText.string(context, R.string.macro_icon_gamepad)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "mount",
-                R.drawable.ic_macro_mount, context.getString(R.string.macro_icon_mount)));
+                R.drawable.ic_macro_mount, UiText.string(context, R.string.macro_icon_mount)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "vehicle",
-                R.drawable.ic_macro_vehicle, context.getString(R.string.macro_icon_vehicle)));
+                R.drawable.ic_macro_vehicle, UiText.string(context, R.string.macro_icon_vehicle)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "backpack",
-                R.drawable.ic_macro_backpack, context.getString(R.string.macro_icon_backpack)));
+                R.drawable.ic_macro_backpack, UiText.string(context, R.string.macro_icon_backpack)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "healing",
-                R.drawable.ic_macro_healing, context.getString(R.string.macro_icon_healing)));
+                R.drawable.ic_macro_healing, UiText.string(context, R.string.macro_icon_healing)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "throwable",
-                R.drawable.ic_macro_throwable, context.getString(R.string.macro_icon_throwable)));
+                R.drawable.ic_macro_throwable, UiText.string(context, R.string.macro_icon_throwable)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "pet",
-                R.drawable.ic_macro_pet, context.getString(R.string.macro_icon_pet)));
+                R.drawable.ic_macro_pet, UiText.string(context, R.string.macro_icon_pet)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "quest",
-                R.drawable.ic_macro_quest, context.getString(R.string.macro_icon_quest)));
+                R.drawable.ic_macro_quest, UiText.string(context, R.string.macro_icon_quest)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "interact",
-                R.drawable.ic_macro_interact, context.getString(R.string.macro_icon_interact)));
+                R.drawable.ic_macro_interact, UiText.string(context, R.string.macro_icon_interact)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "crosshair",
-                R.drawable.ic_macro_crosshair, context.getString(R.string.macro_icon_crosshair)));
+                R.drawable.ic_macro_crosshair, UiText.string(context, R.string.macro_icon_crosshair)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "reload",
-                R.drawable.ic_macro_reload, context.getString(R.string.macro_icon_reload)));
+                R.drawable.ic_macro_reload, UiText.string(context, R.string.macro_icon_reload)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "sprint",
-                R.drawable.ic_macro_sprint, context.getString(R.string.macro_icon_sprint)));
+                R.drawable.ic_macro_sprint, UiText.string(context, R.string.macro_icon_sprint)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "defense",
-                R.drawable.ic_macro_defense, context.getString(R.string.macro_icon_defense)));
+                R.drawable.ic_macro_defense, UiText.string(context, R.string.macro_icon_defense)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "map",
-                R.drawable.ic_macro_map, context.getString(R.string.macro_icon_map)));
+                R.drawable.ic_macro_map, UiText.string(context, R.string.macro_icon_map)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "pause",
-                R.drawable.ic_macro_pause, context.getString(R.string.macro_icon_pause)));
+                R.drawable.ic_macro_pause, UiText.string(context, R.string.macro_icon_pause)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "menu",
-                R.drawable.ic_macro_menu, context.getString(R.string.macro_icon_menu)));
+                R.drawable.ic_macro_menu, UiText.string(context, R.string.macro_icon_menu)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "direction_up",
-                R.drawable.ic_macro_direction_up, context.getString(R.string.macro_icon_direction_up)));
+                R.drawable.ic_macro_direction_up, UiText.string(context, R.string.macro_icon_direction_up)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "direction_down",
-                R.drawable.ic_macro_direction_down, context.getString(R.string.macro_icon_direction_down)));
+                R.drawable.ic_macro_direction_down, UiText.string(context, R.string.macro_icon_direction_down)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "direction_left",
-                R.drawable.ic_macro_direction_left, context.getString(R.string.macro_icon_direction_left)));
+                R.drawable.ic_macro_direction_left, UiText.string(context, R.string.macro_icon_direction_left)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "direction_right",
-                R.drawable.ic_macro_direction_right, context.getString(R.string.macro_icon_direction_right)));
+                R.drawable.ic_macro_direction_right, UiText.string(context, R.string.macro_icon_direction_right)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "previous",
-                R.drawable.ic_macro_previous, context.getString(R.string.macro_icon_previous)));
+                R.drawable.ic_macro_previous, UiText.string(context, R.string.macro_icon_previous)));
         options.add(MacroIconOption.resource(BUILTIN_PREFIX + "next",
-                R.drawable.ic_macro_next, context.getString(R.string.macro_icon_next)));
+                R.drawable.ic_macro_next, UiText.string(context, R.string.macro_icon_next)));
         return Collections.unmodifiableList(options);
     }
 
@@ -157,7 +157,7 @@ final class MacroIconRepository {
             for (int i = 0; i < userFiles.length; i++) {
                 File file = userFiles[i];
                 options.add(MacroIconOption.file(USER_PREFIX + file.getName(), file.getAbsolutePath(),
-                        context.getString(R.string.macro_icon_custom_number, i + 1)));
+                        UiText.string(context, R.string.macro_icon_custom_number, i + 1)));
             }
         }
 
@@ -284,7 +284,7 @@ final class MacroIconRepository {
             throw new IOException("Unable to save icon");
         }
         return MacroIconOption.file(USER_PREFIX + fileName, output.getAbsolutePath(),
-                context.getString(R.string.macro_icon_custom));
+                UiText.string(context, R.string.macro_icon_custom));
     }
 
     static int importSampleSize(int width, int height) {

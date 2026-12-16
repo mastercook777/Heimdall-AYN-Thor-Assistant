@@ -510,7 +510,8 @@
     <string name="profile_current_game_unavailable">当前未检测到受支持的游戏上下文。此版本通过 Thor Direct 或 Shizuku 支持 AetherSX2、Eden、PPSSPP、RetroArch 候选适配和 GameNative。</string>
     <string name="profile_current_platform_unavailable">本次 RetroArch 启动没有提供无歧义的主机身份。你仍可只绑定游戏，或使用能识别主机的未压缩 ROM / 数据库条目。</string>
     <string name="profile_game_detection_requires_app_awareness">请先开启 Profile 自动切换，再绑定当前游戏。</string>
-    <string name="profile_game_detection_requires_shizuku">请先启用 Thor Direct，或启动 Shizuku 并授权 Heimdall，再绑定当前游戏。</string>
+    <string name="profile_game_detection_requires_thor_direct">请先在「连接与权限」连接 Thor 直连，再绑定当前游戏。</string>
+    <string name="profile_game_detection_requires_shizuku">请先启动 Shizuku 并授权 Heimdall，再绑定当前游戏。</string>
     <string name="profile_game_bound_draft">已在草稿中绑定 %1$s，点击“保存”后生效。</string>
     <string name="profile_platform_bound_draft">已在草稿中绑定主机 %1$s，点击“保存”后生效。</string>
     <string name="profile_game_binding_cleared_draft">已在草稿中清除游戏绑定，点击“保存”后生效。</string>
@@ -622,7 +623,7 @@
     <string name="settings_summary_magnifier_missing">为当前 Profile 添加界门后，可在这里调整。</string>
     <string name="settings_summary_magnifier">将上屏指定区域带到下屏，查看或直接操作。</string>
     <string name="settings_summary_connection">基础触控与高级控制可叠加使用，只开启当前需要的能力。</string>
-    <string name="settings_summary_appearance">主题、语言和 Thor 游戏性能兼容均为全局设置，不随 Profile 切换。</string>
+    <string name="settings_summary_appearance">主题随 Profile 切换。语言和 Thor 游戏性能兼容为全局设置。</string>
     <string name="settings_summary_diagnostics">在崩溃、无响应或异常退出后，导出经过隐私限制的诊断报告。</string>
     <string name="settings_summary_profile">\u7ba1\u7406\u5f53\u524d Profile\uff0c\u4e5f\u53ef\u4ee5\u6d4f\u89c8\u793e\u533a\u5e03\u5c40\uff1b\u4fee\u6539\u540e\u70b9\u51fb\u5e95\u90e8\u4fdd\u5b58\u3002</string>
     <string name="diagnostics_last_exit">Heimdall 上次退出</string>
@@ -803,6 +804,10 @@
     <string name="macro_editor_icon">图标</string>
     <string name="macro_editor_choose_icon">选择</string>
     <string name="macro_editor_use_default">默认</string>
+    <string name="macro_editor_button_settings">按钮设置</string>
+    <string name="macro_editor_wait_millis">等待时间（毫秒）</string>
+    <string name="macro_editor_wait_step">等待</string>
+    <string name="macro_editor_clear_steps">清空步骤</string>
     <string name="macro_editor_steps">宏步骤</string>
     <string name="macro_editor_add_step">添加宏步骤</string>
     <string name="macro_editor_record_controller">录制手柄操作</string>
@@ -869,10 +874,10 @@
         <item quantity="other">已载入现有序列，共 %1$d 个动作。调整、镜像和测试后再替换。</item>
     </plurals>
     <string name="gamepad_compose_remove_action">删除第 %1$d 个动作</string>
-    <string name="gamepad_compose_timing_step">3  调整时序</string>
-    <string name="gamepad_compose_frame_interval">动作间隔（毫秒）</string>
-    <string name="gamepad_compose_final_hold">末段保持（毫秒）</string>
-    <string name="gamepad_compose_timing_hint">动作时序会保持输入连续；需要全部松开后的停顿，请回到宏页面添加“等待”步骤。</string>
+    <string name="gamepad_compose_timing_step">3  设置按下时长</string>
+    <string name="gamepad_compose_frame_interval">每步按下时长（毫秒）</string>
+    <string name="gamepad_compose_final_hold">末步按下时长（毫秒）</string>
+    <string name="gamepad_compose_timing_hint">时长不改变动作顺序。相邻动作的相同按键会先松开再按下，方向保持连续。连按松开间隔为 8–500 毫秒；设为 0 则持续按住（旧宏行为）。需要全部松开的停顿，请在宏页面添加“等待”。</string>
     <string name="gamepad_compose_mode_warning">12 个标准按键都会显示；灰色项在当前模式不可编排。摇杆和仅模拟输出的扳机请继续使用实体录制；切换 Thor 手柄模式后需重新编排。</string>
     <string name="gamepad_compose_action_empty">请至少选择一个方向或数字按键。</string>
     <plurals name="gamepad_compose_action_limit">
@@ -1358,6 +1363,14 @@
     <string name="macro_loop_minutes_seconds">%1$d %2$s</string>
     <string name="macro_loop_seconds_unit">\u79d2</string>
     <string name="macro_loop_minutes_unit">\u5206</string>
-    <string name="macro_loop_help">\u518d\u6b21\u70b9\u51fb\u505c\u6b62\uff1b\u8d85\u65f6\u3001\u5207\u6362 Profile \u6216\u79bb\u5f00 Heimdall \u65f6\u81ea\u52a8\u505c\u6b62\u3002\u8054\u673a\u6e38\u620f\u8bf7\u9075\u5b88\u89c4\u5219\u3002</string>
+    <string name="macro_loop_custom">自定义</string>
+    <string name="macro_loop_unlimited">不限时</string>
+    <string name="macro_loop_custom_minutes">分钟</string>
+    <string name="macro_loop_custom_seconds">秒</string>
+    <string name="macro_loop_invalid_duration">请输入大于 0 的时长，秒数须为 0 到 59。</string>
+    <string name="macro_editor_controller_step">手柄按键</string>
+    <string name="macro_loop_help">再次点击、切换 Profile 或离开 Heimdall 时停止。定时循环到时间后停止。联机游戏请遵守规则。</string>
     <string name="macro_loop_running_description">%1$s \u00b7 \u6b63\u5728\u5faa\u73af\uff0c\u70b9\u51fb\u505c\u6b62</string>
+    <string name="gamepad_compose_repeat_gap">连按松开间隔（毫秒）</string>
+    <string name="language_traditional_chinese">繁體中文</string>
 </resources>

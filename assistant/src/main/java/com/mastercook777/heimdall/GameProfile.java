@@ -212,9 +212,11 @@ public final class GameProfile {
 
     public String effectiveThemeId(String globalThemeId) {
         String savedThemeId = normalizedThemeId();
-        return savedThemeId.length() == 0
-                ? ThemeRegistry.canonicalId(globalThemeId)
-                : savedThemeId;
+        if (!savedThemeId.isEmpty()) {
+            return savedThemeId;
+        }
+        String fallback = normalizeThemeId(globalThemeId);
+        return fallback.isEmpty() ? ThemeRegistry.ID_HEIMDALL_BLUE : fallback;
     }
 
     public TouchpadSettings safeTouchpadSettings() {
@@ -302,8 +304,12 @@ public final class GameProfile {
         return Math.max(1, Math.min(24, value));
     }
 
-    private static String normalizeThemeId(String value) {
-        return ThemeRegistry.isKnown(value) ? ThemeRegistry.canonicalId(value) : "";
+    static String normalizeThemeId(String value) {
+        String id = value == null ? "" : value.trim();
+        if (CustomThemeStore.isLocalId(id)) {
+            return id;
+        }
+        return ThemeRegistry.isKnown(id) ? ThemeRegistry.canonicalId(id) : "";
     }
 
     private static int clamp(int value, int min, int max) {

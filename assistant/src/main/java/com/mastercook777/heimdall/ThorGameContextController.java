@@ -25,9 +25,17 @@ final class ThorGameContextController {
         if (!ShizukuGameContextController.isSupportedPackage(packageName)) {
             throw new IOException("unsupported Game Context package");
         }
+        return read(context, ThorGcDaemon.OP_QUERY, packageName);
+    }
+
+    static synchronized Parcel queryUpper(Context context) throws IOException {
+        return read(context, ThorGcDaemon.OP_QUERY_UPPER, null);
+    }
+
+    private static Parcel read(Context context, int operation, String packageName) throws IOException {
         ensureReady(context);
         try {
-            byte[] data = call(context, ThorGcDaemon.OP_QUERY, packageName);
+            byte[] data = call(context, operation, packageName);
             if (data.length == 0) throw new IOException("empty Game Context reply");
             Parcel reply = Parcel.obtain();
             reply.unmarshall(data, 0, data.length);

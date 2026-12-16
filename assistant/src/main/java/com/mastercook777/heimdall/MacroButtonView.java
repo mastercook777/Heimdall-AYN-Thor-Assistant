@@ -69,7 +69,7 @@ final class MacroButtonView extends Button {
 
     private void updateMacroContentDescription() {
         setContentDescription(macroLoopRunning
-                ? getContext().getString(R.string.macro_loop_running_description, macroLabel)
+                ? UiText.string(getContext(), R.string.macro_loop_running_description, macroLabel)
                 : macroLabel);
     }
 

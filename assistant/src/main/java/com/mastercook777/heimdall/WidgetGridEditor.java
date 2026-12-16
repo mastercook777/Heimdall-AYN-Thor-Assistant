@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.text.TextPaint;
+import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.view.MotionEvent;
 import android.view.View;
@@ -16,7 +18,6 @@ final class WidgetGridEditor extends View {
         WidgetLayout currentLayout();
         WidgetLayout editableLayout();
         void replaceDraftLayout(WidgetLayout layout);
-        void ensureMacroCapacity(int requiredCount);
         void showDebug(String message);
         void showError(String message);
         void onSelectionChanged(WidgetLayout.Item item);
@@ -27,7 +28,7 @@ final class WidgetGridEditor extends View {
     private static final int MODE_RESIZE = 2;
 
     private final Host host;
-    private final Paint editorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint editorPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final RectF editorRect = new RectF();
     private int selectedIndex = -1;
     private int mode = MODE_NONE;
@@ -44,78 +45,106 @@ final class WidgetGridEditor extends View {
         super(context);
         this.host = host;
         setBackground(HeimdallUi.insetPanel(context, 10));
-        setContentDescription(context.getString(R.string.grid_editor_canvas_description));
+        setContentDescription(UiText.string(context, R.string.grid_editor_canvas_description));
     }
 
-    void addWidget(String type) {
+    int addLimit(String type) {
+        WidgetLayout layout = host.currentLayout();
+        if (WidgetLayout.TYPE_MAGNIFIER.equals(type)
+                && layout.findItems(type).size() >= 2) {
+            return R.string.grid_editor_magnifier_limit;
+        }
+        if (WidgetLayout.TYPE_TRANSLATION.equals(type) && layout.findItem(type) != null) {
+            return R.string.grid_editor_translation_limit;
+        }
+        if (WidgetLayout.TYPE_HARDWARE_MONITOR.equals(type) && layout.findItem(type) != null) {
+            return R.string.grid_editor_hardware_monitor_limit;
+        }
+        return 0;
+    }
+
+    boolean isManipulating() {
+        return mode != MODE_NONE;
+    }
+
+    static boolean canDuplicate(WidgetLayout.Item item) {
+        return item != null && (WidgetLayout.TYPE_MACRO_GROUP.equals(item.type)
+                || WidgetLayout.TYPE_KEYBOARD_PAD.equals(item.type));
+    }
+
+    boolean addWidget(String type) {
+        int limit = addLimit(type);
+        if (limit != 0) {
+            host.showError(UiText.string(getContext(), limit));
+            return false;
+        }
         WidgetLayout layout = host.editableLayout();
-        if (WidgetLayout.TYPE_MAGNIFIER.equals(type)) {
-            java.util.List<WidgetLayout.Item> portals =
-                    layout.findItems(WidgetLayout.TYPE_MAGNIFIER);
-            if (portals.size() >= 2) {
-                host.showError(getContext().getString(R.string.grid_editor_magnifier_limit));
-                return;
-            }
-        }
-        if (WidgetLayout.TYPE_TRANSLATION.equals(type)
-                && layout.findItem(WidgetLayout.TYPE_TRANSLATION) != null) {
-            host.showError(getContext().getString(R.string.grid_editor_translation_limit));
-            return;
-        }
-        if (WidgetLayout.TYPE_HARDWARE_MONITOR.equals(type)
-                && layout.findItem(WidgetLayout.TYPE_HARDWARE_MONITOR) != null) {
-            host.showError(getContext().getString(R.string.grid_editor_hardware_monitor_limit));
-            return;
-        }
         int[] size = defaultWidgetSize(type);
+        boolean keepMonitorReadable = WidgetLayout.TYPE_HARDWARE_MONITOR.equals(type);
         WidgetLayout.Item item = firstAvailableWidgetItem(layout, type, size[0], size[1]);
-        boolean adjustedExisting = false;
-        if (item == null) {
+        if (item == null && !keepMonitorReadable) {
             item = bestAvailableWidgetItem(layout, type, size[0], size[1]);
         }
+
+        WidgetLayout.Item adjusted = null;
+        boolean shrankColumn = false;
         if (item == null) {
-            item = carveSpaceForWidget(layout, type);
-            adjustedExisting = item != null;
+            int minimumSourceWidth = keepMonitorReadable ? size[0] : 1;
+            int minimumSourceHeight = keepMonitorReadable ? size[1] + 2 : 1;
+            adjusted = largestResizableItem(layout, minimumSourceWidth, minimumSourceHeight);
+            if (adjusted != null) {
+                if (keepMonitorReadable) {
+                    // Keep the horizontal measurements readable and leave two rows for the source.
+                    adjusted.h -= size[1];
+                    item = new WidgetLayout.Item(type, adjusted.x, adjusted.y + adjusted.h,
+                            size[0], size[1]);
+                } else {
+                    int widthBefore = adjusted.w;
+                    item = carveSpaceForWidget(adjusted, type);
+                    shrankColumn = adjusted.w < widthBefore;
+                }
+            }
         }
         if (item == null) {
-            host.showError(getContext().getString(R.string.grid_editor_no_space_add));
-            return;
+            host.showError(UiText.string(getContext(), R.string.grid_editor_no_space_add));
+            return false;
         }
         configureNewWidgetItem(layout, item);
         layout.items.add(item);
         layout.preset = WidgetLayout.PRESET_CUSTOM;
         layout.sanitize();
-        selectedIndex = layout.items.size() - 1;
+        selectedIndex = layout.items.indexOf(item);
         invalidate();
         notifySelection(layout);
-        if (adjustedExisting) {
-            host.showDebug(getContext().getString(R.string.grid_editor_added_by_resizing,
-                    widgetTypeLabel(type)));
+        String addedLabel = widgetTypeLabel(type);
+        if (adjusted != null) {
+            int message = shrankColumn ? R.string.grid_editor_added_after_column
+                    : R.string.grid_editor_added_after_row;
+            host.showDebug(UiText.string(getContext(), message,
+                    addedLabel, widgetTypeLabel(adjusted.type)));
         } else if (item.w < size[0] || item.h < size[1]) {
-            host.showDebug(getContext().getString(R.string.grid_editor_added_compact,
-                    widgetTypeLabel(type)));
+            host.showDebug(UiText.string(getContext(), R.string.grid_editor_added_compact, addedLabel));
         } else {
-            host.showDebug(getContext().getString(R.string.grid_editor_added,
-                    widgetTypeLabel(type)));
+            host.showDebug(UiText.string(getContext(), R.string.grid_editor_added, addedLabel));
         }
+        return true;
     }
 
     void duplicateSelectedWidget() {
         WidgetLayout layout = host.editableLayout();
         if (selectedIndex < 0 || selectedIndex >= layout.items.size()) {
-            host.showError(getContext().getString(R.string.grid_editor_select_copy));
+            host.showError(UiText.string(getContext(), R.string.grid_editor_select_copy));
             return;
         }
         WidgetLayout.Item source = layout.items.get(selectedIndex);
-        if (!WidgetLayout.TYPE_MACRO_GROUP.equals(source.type)
-                && !WidgetLayout.TYPE_KEYBOARD_PAD.equals(source.type)) {
-            host.showError(getContext().getString(R.string.grid_editor_copy_macro_only));
+        if (!canDuplicate(source)) {
+            host.showError(UiText.string(getContext(), R.string.grid_editor_copy_macro_only));
             return;
         }
         WidgetLayout.Item copy = firstAvailableWidgetItem(
                 layout, source.type, source.w, source.h);
         if (copy == null) {
-            host.showError(getContext().getString(R.string.grid_editor_no_space_copy));
+            host.showError(UiText.string(getContext(), R.string.grid_editor_no_space_copy));
             return;
         }
         copy.macroStart = source.macroStart;
@@ -133,13 +162,13 @@ final class WidgetGridEditor extends View {
         selectedIndex = layout.items.size() - 1;
         invalidate();
         notifySelection(layout);
-        host.showDebug(getContext().getString(R.string.grid_editor_copied));
+        host.showDebug(UiText.string(getContext(), R.string.grid_editor_copied));
     }
 
     void deleteSelectedWidget() {
         WidgetLayout layout = host.editableLayout();
         if (selectedIndex < 0 || selectedIndex >= layout.items.size()) {
-            host.showError(getContext().getString(R.string.grid_editor_select_delete));
+            host.showError(UiText.string(getContext(), R.string.grid_editor_select_delete));
             return;
         }
         layout.items.remove(selectedIndex);
@@ -148,7 +177,7 @@ final class WidgetGridEditor extends View {
         selectedIndex = -1;
         invalidate();
         notifySelection(layout);
-        host.showDebug(getContext().getString(R.string.grid_editor_deleted));
+        host.showDebug(UiText.string(getContext(), R.string.grid_editor_deleted));
     }
 
     void resetPreview() {
@@ -156,7 +185,7 @@ final class WidgetGridEditor extends View {
         invalidate();
         selectedIndex = -1;
         host.onSelectionChanged(null);
-        host.showDebug(getContext().getString(R.string.grid_editor_reset_preview));
+        host.showDebug(UiText.string(getContext(), R.string.grid_editor_reset_preview));
     }
 
     @Override
@@ -205,7 +234,7 @@ final class WidgetGridEditor extends View {
             editorPaint.setTextAlign(Paint.Align.CENTER);
             editorPaint.setTextSize(dp(15));
             editorPaint.setColor(HeimdallUi.mutedTextColor(getContext()));
-            canvas.drawText(getContext().getString(R.string.grid_editor_empty),
+            canvas.drawText(UiText.string(getContext(), R.string.grid_editor_empty_add),
                     getWidth() * 0.5f, getHeight() * 0.5f, editorPaint);
             editorPaint.setTextAlign(Paint.Align.LEFT);
             return;
@@ -220,6 +249,7 @@ final class WidgetGridEditor extends View {
         float gap = dp(4);
         editorRect.set(item.x * cellW + gap, item.y * cellH + gap,
                 (item.x + item.w) * cellW - gap, (item.y + item.h) * cellH - gap);
+        if (editorRect.isEmpty()) return;
         boolean selected = index == selectedIndex;
         editorPaint.setStyle(Paint.Style.FILL);
         editorPaint.setColor(selected ? selectedWidgetColor(item.type) : widgetPreviewColor(item.type));
@@ -231,26 +261,36 @@ final class WidgetGridEditor extends View {
         canvas.drawRoundRect(editorRect, dp(10), dp(10), editorPaint);
         editorPaint.setStyle(Paint.Style.FILL);
         editorPaint.setColor(HeimdallUi.textColor(getContext()));
-        editorPaint.setTextSize(dp(15));
+        canvas.save();
+        canvas.clipRect(editorRect);
+        boolean compact = editorRect.height() < dp(48);
+        editorPaint.setTextSize(dp(compact ? 13 : 15));
         editorPaint.setTextAlign(Paint.Align.LEFT);
-        canvas.drawText(widgetTypeLabel(item.type), editorRect.left + dp(10),
-                editorRect.top + dp(24), editorPaint);
-        editorPaint.setColor(HeimdallUi.mutedTextColor(getContext()));
-        editorPaint.setTextSize(dp(12));
-        canvas.drawText(widgetEditorMeta(item), editorRect.left + dp(10),
-                editorRect.top + dp(44), editorPaint);
-        if (selected) {
-            float handle = dp(24);
-            ThemeComponentColors colors = HeimdallUi.componentColors(getContext());
-            editorPaint.setColor(colors.gridResizeHandle);
-            canvas.drawRoundRect(editorRect.right - handle, editorRect.bottom - handle,
-                    editorRect.right, editorRect.bottom, dp(8), dp(8), editorPaint);
-            editorPaint.setColor(colors.gridResizeGlyph);
-            editorPaint.setStrokeWidth(dp(2));
-            canvas.drawLine(editorRect.right - dp(7), editorRect.bottom - dp(18),
-                    editorRect.right - dp(18), editorRect.bottom - dp(7), editorPaint);
+        float inset = Math.min(dp(10), editorRect.width() / 5f);
+        float textWidth = editorRect.width() - 2 * inset;
+        float x = editorRect.left + inset;
+        float titleBaseline = compact ? editorRect.centerY()
+                - (editorPaint.ascent() + editorPaint.descent()) / 2f : editorRect.top + dp(24);
+        canvas.drawText(TextUtils.ellipsize(widgetTypeLabel(item.type), editorPaint, textWidth,
+                TextUtils.TruncateAt.END).toString(), x, titleBaseline, editorPaint);
+        if (!compact) {
+            editorPaint.setColor(HeimdallUi.mutedTextColor(getContext()));
+            editorPaint.setTextSize(dp(12));
+            canvas.drawText(TextUtils.ellipsize(widgetEditorMeta(item), editorPaint, textWidth,
+                    TextUtils.TruncateAt.END).toString(), x, editorRect.top + dp(44), editorPaint);
         }
+        if (selected) {
+            editorPaint.setColor(HeimdallUi.accent(getContext()));
+            editorPaint.setStrokeWidth(dp(2));
+            float right = editorRect.right - dp(5);
+            float bottom = editorRect.bottom - dp(5);
+            float grip = Math.min(dp(9), Math.min(editorRect.width(), editorRect.height()) / 3f);
+            canvas.drawLine(right - grip, bottom, right, bottom, editorPaint);
+            canvas.drawLine(right, bottom - grip, right, bottom, editorPaint);
+        }
+        canvas.restore();
     }
+
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
@@ -358,26 +398,30 @@ final class WidgetGridEditor extends View {
             return;
         }
         WidgetLayout.Item item = layout.items.get(selectedIndex);
+        if (mode == MODE_NONE || (item.x == originalX && item.y == originalY
+                && item.w == originalW && item.h == originalH)) {
+            return;
+        }
         if (mode == MODE_RESIZE) {
             if (widgetOverlaps(layout, item, selectedIndex)) {
                 restoreOriginal(layout);
-                host.showError(getContext().getString(R.string.grid_editor_resize_overlap));
+                host.showError(UiText.string(getContext(), R.string.grid_editor_resize_overlap));
                 return;
             }
             markCustom(layout);
-            host.showDebug(getContext().getString(R.string.grid_editor_resized));
+            host.showDebug(UiText.string(getContext(), R.string.grid_editor_resized));
             return;
         }
         int overlap = singleOverlapIndex(layout, item, selectedIndex);
         if (overlap == -1) {
             markCustom(layout);
-            host.showDebug(getContext().getString(R.string.grid_editor_moved));
+            host.showDebug(UiText.string(getContext(), R.string.grid_editor_moved));
         } else if (overlap >= 0 && trySwap(layout, selectedIndex, overlap)) {
             markCustom(layout);
-            host.showDebug(getContext().getString(R.string.grid_editor_swapped));
+            host.showDebug(UiText.string(getContext(), R.string.grid_editor_swapped));
         } else {
             restoreOriginal(layout);
-            host.showError(getContext().getString(R.string.grid_editor_position_conflict));
+            host.showError(UiText.string(getContext(), R.string.grid_editor_position_conflict));
         }
     }
 
@@ -436,7 +480,7 @@ final class WidgetGridEditor extends View {
         item.macroColumns = 2;
         item.macroRows = 2;
         item.macroRightHandPriority = true;
-        host.ensureMacroCapacity(start + item.macroCount);
+
     }
 
     private int nextMacroStart(WidgetLayout layout) {
@@ -531,18 +575,23 @@ final class WidgetGridEditor extends View {
         return best;
     }
 
-    private WidgetLayout.Item carveSpaceForWidget(WidgetLayout layout, String type) {
+    private WidgetLayout.Item largestResizableItem(WidgetLayout layout,
+            int minimumWidth, int minimumHeight) {
         WidgetLayout.Item source = null;
         int bestArea = 0;
         for (WidgetLayout.Item candidate : layout.items) {
+            if (candidate.w < minimumWidth || candidate.h < minimumHeight) continue;
             int area = candidate.w * candidate.h;
             if (area > bestArea && (candidate.w > 1 || candidate.h > 1)) {
                 source = candidate;
                 bestArea = area;
             }
         }
-        if (source == null) return null;
-        if (source.w >= source.h && source.w > 1 || source.h == 1) {
+        return source;
+    }
+
+    private WidgetLayout.Item carveSpaceForWidget(WidgetLayout.Item source, String type) {
+        if ((source.w >= source.h && source.w > 1) || source.h == 1) {
             source.w--;
             return new WidgetLayout.Item(type, source.x + source.w, source.y, 1, source.h);
         }
@@ -579,7 +628,7 @@ final class WidgetGridEditor extends View {
         return HeimdallUi.componentColors(getContext()).gridSelected(gridColorSlot(type));
     }
 
-    private int gridColorSlot(String type) {
+    static int gridColorSlot(String type) {
         if (WidgetLayout.TYPE_TOUCHPAD.equals(type)) return ThemeComponentColors.GRID_TOUCHPAD;
         if (WidgetLayout.TYPE_MACRO_GROUP.equals(type)) return ThemeComponentColors.GRID_MACRO_GROUP;
         if (WidgetLayout.TYPE_KEYBOARD_PAD.equals(type)) return ThemeComponentColors.GRID_KEYBOARD_PAD;
@@ -589,24 +638,28 @@ final class WidgetGridEditor extends View {
         return ThemeComponentColors.GRID_OTHER;
     }
 
-    private String widgetTypeLabel(String type) {
-        if (WidgetLayout.TYPE_TOUCHPAD.equals(type)) return getContext().getString(R.string.grid_widget_touch);
-        if (WidgetLayout.TYPE_MACRO_GROUP.equals(type)) return getContext().getString(R.string.grid_widget_macro);
-        if (WidgetLayout.TYPE_KEYBOARD_PAD.equals(type)) return getContext().getString(R.string.grid_widget_keyboard_pad);
-        if (WidgetLayout.TYPE_STATUS.equals(type)) return getContext().getString(R.string.grid_widget_status);
-        if (WidgetLayout.TYPE_CANVAS.equals(type)) return getContext().getString(R.string.canvas_name);
-        if (WidgetLayout.TYPE_QUICK_ACTIONS.equals(type)) return getContext().getString(R.string.grid_widget_quick_actions);
-        if (WidgetLayout.TYPE_MAGNIFIER.equals(type)) return getContext().getString(R.string.grid_widget_magnifier);
-        if (WidgetLayout.TYPE_TRANSLATION.equals(type)) return getContext().getString(R.string.grid_widget_translation);
-        if (WidgetLayout.TYPE_HARDWARE_MONITOR.equals(type)) return getContext().getString(R.string.grid_widget_hardware_monitor);
-        return getContext().getString(R.string.grid_widget_module);
+    String widgetTypeLabel(String type) {
+        return widgetTypeLabel(getContext(), type);
+    }
+
+    static String widgetTypeLabel(Context context, String type) {
+        if (WidgetLayout.TYPE_TOUCHPAD.equals(type)) return UiText.string(context, R.string.grid_widget_touch);
+        if (WidgetLayout.TYPE_MACRO_GROUP.equals(type)) return UiText.string(context, R.string.grid_widget_macro);
+        if (WidgetLayout.TYPE_KEYBOARD_PAD.equals(type)) return UiText.string(context, R.string.grid_widget_keyboard_pad);
+        if (WidgetLayout.TYPE_STATUS.equals(type)) return UiText.string(context, R.string.grid_widget_status);
+        if (WidgetLayout.TYPE_CANVAS.equals(type)) return UiText.string(context, R.string.canvas_name);
+        if (WidgetLayout.TYPE_QUICK_ACTIONS.equals(type)) return UiText.string(context, R.string.grid_widget_quick_actions);
+        if (WidgetLayout.TYPE_MAGNIFIER.equals(type)) return UiText.string(context, R.string.grid_widget_magnifier);
+        if (WidgetLayout.TYPE_TRANSLATION.equals(type)) return UiText.string(context, R.string.grid_widget_translation);
+        if (WidgetLayout.TYPE_HARDWARE_MONITOR.equals(type)) return UiText.string(context, R.string.grid_widget_hardware_monitor);
+        return UiText.string(context, R.string.grid_widget_module);
     }
 
     private String widgetEditorMeta(WidgetLayout.Item item) {
         String size = item.w + " x " + item.h;
         if (WidgetLayout.TYPE_KEYBOARD_PAD.equals(item.type)) {
             return size + "  " + item.safeKeyboardPad().keys.size()
-                    + " " + getContext().getString(R.string.keyboard_pad_keys_short);
+                    + " " + UiText.string(getContext(), R.string.keyboard_pad_keys_short);
         }
         if (!WidgetLayout.TYPE_MACRO_GROUP.equals(item.type)) return size;
         return size + "  M" + (item.macroStart + 1) + "-"

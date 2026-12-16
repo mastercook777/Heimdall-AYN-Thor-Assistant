@@ -72,15 +72,15 @@ final class FirstSetupChecklistView extends LinearLayout {
         basicTouchAction.setText(basicTouchReady
                 ? R.string.first_setup_manage : R.string.first_setup_enable_open);
         if (advancedControlsReady) {
-            advancedControlsAction.setText(R.string.first_setup_manage);
+            UiText.setText(advancedControlsAction, R.string.first_setup_manage);
         } else if (directState == ThorDirectController.State.DISABLED) {
-            advancedControlsAction.setText(R.string.first_setup_enable_thor_direct);
+            UiText.setText(advancedControlsAction, R.string.first_setup_enable_thor_direct);
         } else if (directState == ThorDirectController.State.STARTING) {
-            advancedControlsAction.setText(R.string.thor_direct_starting);
+            UiText.setText(advancedControlsAction, R.string.thor_direct_starting);
         } else if (directState == ThorDirectController.State.UNAVAILABLE) {
-            advancedControlsAction.setText(R.string.first_setup_connection_options);
+            UiText.setText(advancedControlsAction, R.string.first_setup_connection_options);
         } else {
-            advancedControlsAction.setText(R.string.first_setup_set_up_shizuku);
+            UiText.setText(advancedControlsAction, R.string.first_setup_set_up_shizuku);
         }
         advancedControlsAction.setEnabled(advancedControlsReady
                 || directState != ThorDirectController.State.STARTING);

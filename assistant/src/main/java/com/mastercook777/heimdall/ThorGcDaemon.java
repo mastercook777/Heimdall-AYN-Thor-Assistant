@@ -17,11 +17,12 @@ import java.nio.charset.StandardCharsets;
 /** Separate read-only Thor process for the existing allowlisted Game Context monitor. */
 public final class ThorGcDaemon {
     static final int MAGIC = 0x48474331; // HGC1
-    static final int VERSION = 1;
+    static final int VERSION = 2;
     static final int OP_PING = 1;
     static final int OP_QUERY = 2;
     static final int OP_PAUSE = 3;
     static final int OP_STOP = 4;
+    static final int OP_QUERY_UPPER = 5;
     private static final int MAX_PACKAGE_BYTES = 256;
     private static final int MAX_REPLY_BYTES = 64 * 1024;
     private static final String TAG = "HeimdallGameContext";
@@ -30,7 +31,7 @@ public final class ThorGcDaemon {
     }
 
     static String socketName(int appUid, String nonce) {
-        return "heimdall_game_context_v1_" + appUid + "_" + nonce;
+        return "heimdall_game_context_v2_" + appUid + "_" + nonce;
     }
 
     public static void main(String[] args) {
@@ -104,6 +105,8 @@ public final class ThorGcDaemon {
             if (operation == OP_PAUSE) {
                 request.writeInt(1);
                 transaction = ShizukuGameContextUserService.TRANSACTION_SET_MONITOR_PAUSED;
+            } else if (operation == OP_QUERY_UPPER) {
+                transaction = ShizukuGameContextUserService.TRANSACTION_QUERY_UPPER_CONTEXT;
             } else if (operation == OP_QUERY) {
                 int length = input.readInt();
                 if (length <= 0 || length > MAX_PACKAGE_BYTES) {

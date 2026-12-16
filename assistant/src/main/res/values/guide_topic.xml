@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_ask_new_topic">New topic</string>
+    <string name="guide_ask_verify">Find sources</string>
+    <string name="guide_ask_unverified">Model answer · unverified</string>
+    <string name="guide_ask_no_direct_answer">I couldn’t answer with the available details. Try adding the game, location, or goal.</string>
+    <string name="guide_ask_model_timeout">The model took too long to respond. Try again or ask a shorter text question.</string>
+    <string name="guide_ask_reply_incomplete">The model didn’t return a complete answer. Try asking about a specific place or goal.</string>
+    <string name="guide_ask_source_fallback">Guide passage found · answer unverified</string>
+    <string name="guide_ask_game_recheck">The upper-screen game changed or could not be checked. Please ask again.</string>
+</resources>

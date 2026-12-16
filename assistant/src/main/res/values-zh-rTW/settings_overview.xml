@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_group_current_profile">目前設定檔</string>
+    <string name="settings_group_app">應用程式設定</string>
+    <string name="settings_group_help">說明與診斷</string>
+    <string name="settings_profile_switch_summary">隨上螢幕遊戲自動切換設定檔</string>
+    <string name="settings_profile_binding_group">遊戲與自動切換</string>
+    <string name="settings_profile_manage_binding">管理綁定</string>
+    <string name="settings_profile_management">設定檔管理</string>
+    <string name="settings_profile_add_import">新增或匯入設定檔</string>
+    <string name="settings_profile_data">備份、還原與匯出</string>
+    <string name="settings_profile_edit">編輯設定檔</string>
+    <string name="settings_profile_featured_summary">預覽並匯入現成的遊戲設定檔</string>
+    <string name="settings_profile_browse">瀏覽設定檔</string>
+    <string name="settings_global_scope">全域設定</string>
+    <string name="settings_ai_active_models">目前使用的模型</string>
+    <string name="settings_ai_not_configured">待設定</string>
+    <string name="settings_ai_translation_details">即時翻譯設定</string>
+    <string name="settings_ai_guide_details">攻略問答設定</string>
+    <string name="settings_ai_edit">編輯設定</string>
+    <string name="settings_ai_discard_changes">撤銷未儲存的變更</string>
+    <string name="settings_ai_source">服務來源</string>
+    <string name="settings_ai_screen_input">上螢幕輸入</string>
+    <string name="settings_ai_ask_first">先詢問</string>
+    <string name="settings_ai_send_image">傳送截圖</string>
+    <string name="settings_ai_use_ocr">僅辨識文字</string>
+    <string name="settings_ai_test_status">%1$s · %2$s</string>
+    <string name="settings_ai_text_tested">文字已測試</string>
+    <string name="settings_ai_text_untested">文字未驗證</string>
+    <string name="settings_ai_image_tested">圖片已測試</string>
+    <string name="settings_ai_image_untested">圖片未驗證</string>
+    <string name="settings_ai_test_text">測試文字</string>
+    <string name="settings_ai_test_image">測試圖片</string>
+    <string name="settings_profile_featured_title">社群精選</string>
+</resources>

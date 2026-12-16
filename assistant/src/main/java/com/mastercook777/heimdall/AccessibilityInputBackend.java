@@ -43,7 +43,7 @@ public final class AccessibilityInputBackend implements InputBackend {
                 dispatchNativeOnlyMacro(context, macro, callback, 0, generation);
                 return;
             }
-            callback.onError(context.getString(R.string.accessibility_macro_touch_required));
+            callback.onError(UiText.string(context, R.string.accessibility_macro_touch_required));
             return;
         }
         service.dispatchMacro(macro, callback);
@@ -88,9 +88,9 @@ public final class AccessibilityInputBackend implements InputBackend {
             worker.interrupt();
         }
         if (finishImmediately) {
-            callback.onStatus(context.getString(R.string.macro_status_cancelled,
+            callback.onStatus(UiText.string(context, R.string.macro_status_cancelled,
                     label.length() == 0
-                            ? context.getString(R.string.common_macro_fallback) : label));
+                            ? UiText.string(context, R.string.common_macro_fallback) : label));
             callback.onMacroFinished(true);
         }
     }
@@ -138,7 +138,7 @@ public final class AccessibilityInputBackend implements InputBackend {
             return;
         }
         if (index >= macro.steps.size()) {
-            callback.onStatus(context.getString(R.string.macro_status_completed, macro.label));
+            callback.onStatus(UiText.string(context, R.string.macro_status_completed, macro.label));
             finishNativeMacro(generation, callback);
             callback.onMacroFinished(false);
             return;
@@ -157,7 +157,7 @@ public final class AccessibilityInputBackend implements InputBackend {
                     result = NativeGamepadPath.userFacingError(context,
                             InputBridge.replayNativeGamepadSequence(context, step.value));
                 } catch (Throwable t) {
-                    result = context.getString(R.string.native_controller_replay_failed);
+                    result = UiText.string(context, R.string.native_controller_replay_failed);
                 }
                 String finalResult = result;
                 handler.post(() -> {
@@ -172,13 +172,13 @@ public final class AccessibilityInputBackend implements InputBackend {
                     }
                     if (isNativeMacroCancellationRequested(generation, callback)) {
                         finishNativeMacro(generation, callback);
-                        callback.onStatus(context.getString(
+                        callback.onStatus(UiText.string(context,
                                 R.string.macro_status_cancelled, macro.label));
                         callback.onMacroFinished(true);
                         return;
                     }
                     if (NativeGamepadPath.operationSucceeded(finalResult)) {
-                        callback.onStatus(context.getString(R.string.native_controller_step_complete));
+                        callback.onStatus(UiText.string(context, R.string.native_controller_step_complete));
                         handler.postDelayed(() -> dispatchNativeOnlyMacro(
                                 context, macro, callback, index + 1, generation), 60);
                     } else {
@@ -197,7 +197,7 @@ public final class AccessibilityInputBackend implements InputBackend {
             return;
         }
         finishNativeMacro(generation, callback);
-        callback.onError(context.getString(R.string.macro_status_unknown_step, step.toString()));
+        callback.onError(UiText.string(context, R.string.macro_status_unknown_step, step.toString()));
     }
 
     private long parseDuration(String value, long fallback) {
@@ -217,7 +217,7 @@ public final class AccessibilityInputBackend implements InputBackend {
             float dx, float dy, InputBridge.Callback callback) {
         ThorAccessibilityService service = ThorAccessibilityService.getInstance();
         if (service == null) {
-            callback.onError(context.getString(R.string.accessibility_enable_required));
+            callback.onError(UiText.string(context, R.string.accessibility_enable_required));
             return false;
         }
         service.dispatchTouchMove(displayId, width, height, dx, dy, callback);
@@ -229,7 +229,7 @@ public final class AccessibilityInputBackend implements InputBackend {
             float anchorX, float anchorY, InputBridge.Callback callback) {
         ThorAccessibilityService service = ThorAccessibilityService.getInstance();
         if (service == null) {
-            callback.onError(context.getString(R.string.accessibility_enable_required));
+            callback.onError(UiText.string(context, R.string.accessibility_enable_required));
             return false;
         }
         service.startTouchpadDrag(displayId, width, height, anchorX, anchorY, callback);
@@ -241,7 +241,7 @@ public final class AccessibilityInputBackend implements InputBackend {
             InputBridge.Callback callback) {
         ThorAccessibilityService service = ThorAccessibilityService.getInstance();
         if (service == null) {
-            callback.onError(context.getString(R.string.accessibility_enable_required));
+            callback.onError(UiText.string(context, R.string.accessibility_enable_required));
             return false;
         }
         service.moveTouchpadDrag(dx, dy, strokeMs, callback);
@@ -252,7 +252,7 @@ public final class AccessibilityInputBackend implements InputBackend {
     public boolean endTouchpadDrag(Context context, int strokeMs, InputBridge.Callback callback) {
         ThorAccessibilityService service = ThorAccessibilityService.getInstance();
         if (service == null) {
-            callback.onError(context.getString(R.string.accessibility_enable_required));
+            callback.onError(UiText.string(context, R.string.accessibility_enable_required));
             return false;
         }
         service.endTouchpadDrag(strokeMs, callback);

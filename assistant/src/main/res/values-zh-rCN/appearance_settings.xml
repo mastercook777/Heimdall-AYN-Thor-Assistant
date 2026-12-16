@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appearance_builtin_tab">内置主题</string>
+    <string name="appearance_global_tab">全局设置</string>
+    <string name="appearance_new_theme">新建主题</string>
+    <string name="appearance_unsaved">有未保存的更改</string>
+    <string name="appearance_saved">已保存</string>
+    <string name="appearance_based_on">基于 %1$s</string>
+
+    <string name="appearance_current">在用</string>
+    <string name="appearance_preview_selection">已选中预览</string>
+    <string name="appearance_selectable">可选主题</string>
+    <string name="appearance_empty_themes">还没有自定义主题</string>
+    <string name="appearance_empty_theme_hint">选一套内置主题作为底座，调出自己的配色。</string>
+    <string name="appearance_screen_preview">下屏预览</string>
+    <string name="appearance_example_layout">示例布局</string>
+    <string name="appearance_current_theme">当前使用的主题</string>
+    <string name="appearance_apply_hint">保存后应用到当前档案</string>
+    <string name="appearance_preview_combo">连招</string>
+    <string name="appearance_preview_map">地图</string>
+    <string name="appearance_preview_item">道具</string>
+    <string name="appearance_preview_touch">触控板</string>
+    <string name="appearance_compatibility">Thor 性能兼容</string>
+    <string name="appearance_compatibility_help">实验性功能。部分游戏在 Heimdall 打开时掉帧，可尝试开启。若游戏加载变得不稳定，请关闭。</string>
+    <string name="appearance_language_applies">切换语言后立即生效</string>
+    <string name="appearance_discard_title">放弃本次调整？</string>
+    <string name="appearance_discard_hint">已保存的主题和全局设置会继续生效。</string>
+    <string name="appearance_discard_action">放弃草稿</string>
+    <string name="appearance_save_to_library">保存到我的主题</string>
+</resources>

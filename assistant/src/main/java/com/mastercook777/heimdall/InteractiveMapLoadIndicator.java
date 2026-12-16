@@ -80,8 +80,8 @@ final class InteractiveMapLoadIndicator extends View {
     private void updateContentDescription() {
         String status = getContext().getString(statusDescriptionRes);
         setContentDescription(revealsControls
-                ? getContext().getString(R.string.map_status_control_description,
-                        status, getContext().getString(R.string.map_show_navigation))
+                ? UiText.string(getContext(), R.string.map_status_control_description,
+                        status, UiText.string(getContext(), R.string.map_show_navigation))
                 : status);
     }
 

@@ -512,7 +512,8 @@
     <string name="profile_current_game_unavailable">No supported game context is currently detected. This version supports AetherSX2, Eden, PPSSPP, the RetroArch candidate, and GameNative through Thor Direct or Shizuku.</string>
     <string name="profile_current_platform_unavailable">This RetroArch launch does not expose an unambiguous console identity. Bind the game only, or use an uncompressed ROM/database entry with a recognizable console.</string>
     <string name="profile_game_detection_requires_app_awareness">Enable automatic Profile switching before binding the current game.</string>
-    <string name="profile_game_detection_requires_shizuku">Enable Thor Direct or start Shizuku and authorize Heimdall before binding the current game.</string>
+    <string name="profile_game_detection_requires_thor_direct">Connect Thor Direct in Connections &amp; permissions, then try binding again.</string>
+    <string name="profile_game_detection_requires_shizuku">Start Shizuku and authorize Heimdall before binding the current game.</string>
     <string name="profile_game_bound_draft">Bound %1$s in this draft. Tap Save to apply.</string>
     <string name="profile_platform_bound_draft">Bound console %1$s in this draft. Tap Save to apply.</string>
     <string name="profile_game_binding_cleared_draft">Game binding cleared in this draft. Tap Save to apply.</string>
@@ -629,7 +630,7 @@
     <string name="settings_summary_magnifier_missing">Add Portal in Edit Grid before adjusting it here.</string>
     <string name="settings_summary_magnifier">View or control part of the upper screen on the lower screen.</string>
     <string name="settings_summary_connection">Basic Touch and Advanced Controls are independent. Enable only what you need.</string>
-    <string name="settings_summary_appearance">Theme, language, and Thor compatibility are app-wide.</string>
+    <string name="settings_summary_appearance">Themes follow the active Profile. Language and Thor compatibility apply app-wide.</string>
     <string name="settings_summary_diagnostics">Export a privacy-limited report after a crash or unexpected exit.</string>
     <string name="settings_summary_profile">Manage this Profile or browse Community Profiles. Save edits below.</string>
     <string name="diagnostics_last_exit">Last Heimdall exit</string>
@@ -810,6 +811,10 @@
     <string name="macro_editor_icon">Icon</string>
     <string name="macro_editor_choose_icon">Choose</string>
     <string name="macro_editor_use_default">Default</string>
+    <string name="macro_editor_button_settings">Button settings</string>
+    <string name="macro_editor_wait_millis">Wait (ms)</string>
+    <string name="macro_editor_wait_step">Wait</string>
+    <string name="macro_editor_clear_steps">Clear steps</string>
     <string name="macro_editor_steps">Steps</string>
     <string name="macro_editor_add_step">Add Step</string>
     <string name="macro_editor_record_controller">Record input</string>
@@ -878,10 +883,10 @@
         <item quantity="other">Loaded the existing sequence with %1$d actions. Edit, mirror, test, then replace it.</item>
     </plurals>
     <string name="gamepad_compose_remove_action">Delete action %1$d</string>
-    <string name="gamepad_compose_timing_step">3  Timing</string>
-    <string name="gamepad_compose_frame_interval">Interval (ms)</string>
-    <string name="gamepad_compose_final_hold">Final action hold (ms)</string>
-    <string name="gamepad_compose_timing_hint">Action timing keeps inputs continuous. For a fully released pause, add a Wait step on the macro page.</string>
+    <string name="gamepad_compose_timing_step">3  Press durations</string>
+    <string name="gamepad_compose_frame_interval">Action press (ms)</string>
+    <string name="gamepad_compose_final_hold">Last action press (ms)</string>
+    <string name="gamepad_compose_timing_hint">Press duration does not change action order. Repeated buttons release before pressing again; directions stay continuous. Repeat gap: 8–500 ms, or 0 to keep buttons held (legacy behavior). For an all-up pause, add Wait on the macro page.</string>
     <string name="gamepad_compose_mode_warning">All 12 standard controls remain visible. Gray controls are unavailable in the current mode; use physical recording for sticks and analog-only triggers. Recompose after changing Thor controller mode.</string>
     <string name="gamepad_compose_action_empty">Choose at least one direction or digital button.</string>
     <plurals name="gamepad_compose_action_limit">
@@ -1370,6 +1375,14 @@
     <string name="macro_loop_minutes_seconds">%1$d %2$s</string>
     <string name="macro_loop_seconds_unit">sec</string>
     <string name="macro_loop_minutes_unit">min</string>
-    <string name="macro_loop_help">Tap again to stop. Stops at the limit, on Profile switch, or when leaving Heimdall. Respect online game rules.</string>
+    <string name="macro_loop_custom">Custom</string>
+    <string name="macro_loop_unlimited">Unlimited</string>
+    <string name="macro_loop_custom_minutes">Minutes</string>
+    <string name="macro_loop_custom_seconds">Seconds</string>
+    <string name="macro_loop_invalid_duration">Enter a duration greater than zero, with seconds from 0 to 59.</string>
+    <string name="macro_editor_controller_step">Controller</string>
+    <string name="macro_loop_help">Tap again to stop. Switching Profiles or leaving Heimdall also stops repeat. Timed repeat ends at the chosen duration. Respect online game rules.</string>
     <string name="macro_loop_running_description">%1$s · repeating; tap to stop</string>
+    <string name="gamepad_compose_repeat_gap">Repeat-button release gap (ms)</string>
+    <string name="language_traditional_chinese">繁體中文</string>
 </resources>

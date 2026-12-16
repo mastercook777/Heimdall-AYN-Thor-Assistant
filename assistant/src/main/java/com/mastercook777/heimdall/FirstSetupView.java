@@ -52,16 +52,16 @@ final class FirstSetupView extends FrameLayout {
         headingParams.setMargins(dp(14), 0, 0, 0);
         header.addView(heading, headingParams);
 
-        TextView eyebrow = label(getContext().getString(R.string.first_setup_brand), 11,
+        TextView eyebrow = label(UiText.string(getContext(), R.string.first_setup_brand), 11,
                 HeimdallUi.accent(getContext()), true);
         eyebrow.setLetterSpacing(0.16f);
         heading.addView(eyebrow, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView title = label(getContext().getString(R.string.first_setup_welcome_title), 24,
+        TextView title = label(UiText.string(getContext(), R.string.first_setup_welcome_title), 24,
                 HeimdallUi.textColor(getContext()), true);
         heading.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView summary = label(getContext().getString(R.string.first_setup_welcome_summary), 13,
+        TextView summary = label(UiText.string(getContext(), R.string.first_setup_welcome_summary), 13,
                 HeimdallUi.mutedTextColor(getContext()), false);
         LinearLayout.LayoutParams summaryParams = new LinearLayout.LayoutParams(-1, -2);
         summaryParams.setMargins(0, dp(2), 0, 0);
@@ -107,16 +107,16 @@ final class FirstSetupView extends FrameLayout {
         LinearLayout card = baseCard();
         card.setPadding(dp(24), dp(18), dp(24), dp(18));
 
-        TextView eyebrow = label(getContext().getString(R.string.first_setup_brand), 11,
+        TextView eyebrow = label(UiText.string(getContext(), R.string.first_setup_brand), 11,
                 HeimdallUi.accent(getContext()), true);
         eyebrow.setLetterSpacing(0.16f);
         card.addView(eyebrow, new LinearLayout.LayoutParams(-1, dp(22)));
 
-        TextView title = label(getContext().getString(R.string.first_setup_checklist_title), 22,
+        TextView title = label(UiText.string(getContext(), R.string.first_setup_checklist_title), 22,
                 HeimdallUi.textColor(getContext()), true);
         card.addView(title, new LinearLayout.LayoutParams(-1, dp(34)));
 
-        TextView summary = label(getContext().getString(R.string.first_setup_checklist_summary), 12,
+        TextView summary = label(UiText.string(getContext(), R.string.first_setup_checklist_summary), 12,
                 HeimdallUi.mutedTextColor(getContext()), false);
         LinearLayout.LayoutParams summaryParams = new LinearLayout.LayoutParams(-1, -2);
         summaryParams.setMargins(0, 0, 0, dp(8));

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="grid_editor_layout_heading">Edit Layout</string>
+    <string name="grid_editor_profile_size">%1$s · %2$d × %3$d</string>
+    <string name="grid_editor_add_module">Add Module</string>
+    <string name="grid_editor_empty_add">Use Add Module to place your first module</string>
+    <string name="grid_editor_select_module">Select a module to see its actions</string>
+    <string name="grid_editor_selection_summary">Selected: %1$s · %2$d × %3$d</string>
+    <string name="grid_editor_saved_status">Layout saved</string>
+    <string name="grid_editor_unsaved_status">Unsaved layout draft</string>
+    <string name="grid_editor_save_layout">Save Layout</string>
+    <string name="grid_editor_restore_default">Restore Default</string>
+    <string name="grid_editor_reset_confirm">Restore the default layout?</string>
+    <string name="grid_editor_return_explanation">Keep the draft to continue editing or save from Home.</string>
+    <string name="grid_editor_keep_draft">Keep Draft &amp; Return</string>
+    <string name="grid_editor_continue">Keep Editing</string>
+    <string name="grid_editor_group_controls">Controls</string>
+    <string name="grid_editor_group_helpers">Play Tools</string>
+    <string name="grid_editor_choice_macro">Run a sequence in one tap</string>
+    <string name="grid_editor_choice_keypad">Place frequently used keys</string>
+    <string name="grid_editor_choice_touch">Touch, aiming and pointer control</string>
+    <string name="grid_editor_choice_quick">Capture, volume and brightness</string>
+    <string name="grid_editor_choice_portal">Bring an upper-screen area below</string>
+    <string name="grid_editor_choice_translation">Translate upper-screen text</string>
+    <string name="grid_editor_choice_canvas">Keep images and references in view</string>
+    <string name="grid_editor_choice_monitor">See device performance</string>
+    <string name="grid_editor_add_full_hint">If the Grid is full, adding a module may resize another in this draft.</string>
+    <string name="grid_editor_added_after_column">Added %1$s. %2$s is one column narrower.</string>
+    <string name="grid_editor_added_after_row">Added %1$s. %2$s is one row shorter.</string>
+</resources>

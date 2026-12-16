@@ -49,7 +49,11 @@ final class ThorDirectController {
     }
 
     static boolean isSupported() {
-        return Build.VERSION.SDK_INT >= 33 && "AYN Thor".equalsIgnoreCase(Build.MODEL);
+        return Build.VERSION.SDK_INT >= 33 && isThorDevice();
+    }
+
+    static boolean isThorDevice() {
+        return "AYN Thor".equalsIgnoreCase(Build.MODEL);
     }
 
     static boolean isEnabled(Context context) {
@@ -296,14 +300,20 @@ final class ThorDirectController {
             // into a helper by a previous installation of the package.
             if (initialResponse != null) {
                 Log.i(TAG, "Replacing existing helper");
-                call(context, ThorDirectDaemon.OP_STOP, 0, null);
+                IOException stopFailure = null;
+                try {
+                    call(context, ThorDirectDaemon.OP_STOP, 0, null);
+                } catch (IOException error) {
+                    // The old helper can exit between the initial ping and stop.
+                    stopFailure = error;
+                }
                 long stopDeadline = SystemClock.elapsedRealtime() + 1200;
                 while (pingResponse(context) != null
                         && SystemClock.elapsedRealtime() < stopDeadline) {
                     SystemClock.sleep(50);
                 }
                 if (pingResponse(context) != null) {
-                    throw new IOException("previous helper did not stop");
+                    throw new IOException("previous helper did not stop", stopFailure);
                 }
             }
             if (!isCurrent(context, requestGeneration)) return;

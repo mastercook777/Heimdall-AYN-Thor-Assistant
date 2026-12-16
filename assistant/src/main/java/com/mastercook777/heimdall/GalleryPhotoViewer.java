@@ -22,14 +22,14 @@ final class GalleryPhotoViewer extends FrameLayout {
     private Bitmap bitmap;
     private boolean released;
 
-    GalleryPhotoViewer(Context context, Uri uri, Runnable close) {
+    GalleryPhotoViewer(Context context, Uri uri, String name, Runnable close, Runnable moreActions) {
         super(context);
         this.uri = uri;
         this.close = close;
         setBackgroundColor(0xFF020407);
 
         TextView loading = new TextView(context);
-        loading.setText(R.string.gallery_loading);
+        UiText.setText(loading, R.string.gallery_loading);
         loading.setTextColor(HeimdallUi.mutedTextColor(context));
         loading.setTextSize(13);
         loading.setGravity(Gravity.CENTER);
@@ -42,13 +42,16 @@ final class GalleryPhotoViewer extends FrameLayout {
         toolbar.setBackground(HeimdallUi.fullscreenToolbarPanel(context,
                 HeimdallUi.RADIUS_PANEL));
         TextView title = new TextView(context);
-        title.setText(R.string.gallery_screenshots);
+        title.setText(name);
         title.setTextColor(HeimdallUi.textColor(context));
         title.setTextSize(13);
         title.setGravity(Gravity.CENTER_VERTICAL);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         toolbar.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
         toolbar.addView(tool(R.drawable.ic_refresh, R.string.map_reset_zoom,
                 () -> { if (image != null) image.resetZoom(); }));
+        toolbar.addView(tool(R.drawable.ic_more_horizontal, R.string.library_more, moreActions));
         toolbar.addView(tool(R.drawable.ic_fullscreen_exit,
                 R.string.common_exit_fullscreen, close));
         LayoutParams toolbarParams = new LayoutParams(-1, dp(50), Gravity.TOP);
@@ -82,7 +85,7 @@ final class GalleryPhotoViewer extends FrameLayout {
                     return;
                 }
                 if (decoded == null) {
-                    loading.setText(R.string.gallery_image_unavailable);
+                    UiText.setText(loading, R.string.gallery_image_unavailable);
                     return;
                 }
                 bitmap = decoded;

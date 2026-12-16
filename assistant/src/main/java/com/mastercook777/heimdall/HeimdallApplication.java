@@ -8,5 +8,7 @@ public final class HeimdallApplication extends Application {
         super.onCreate();
         HeimdallStabilityDiagnostics.installCrashHandler(this);
         AppLanguageManager.applyLegacyApplicationLocale(this);
+        LanguagePacks.initialize(this);
+        AlphaUpdates.check(this, false, null);
     }
 }

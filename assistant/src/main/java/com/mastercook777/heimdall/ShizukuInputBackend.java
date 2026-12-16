@@ -98,7 +98,7 @@ public final class ShizukuInputBackend implements InputBackend {
             boolean allowControllerSteps, InputBridge.Callback callback) {
         synchronized (touchLock) {
             if (nativeTouchActive || portalTouchActive) {
-                callback.onError(context.getString(
+                callback.onError(UiText.string(context,
                         R.string.macro_enhanced_touch_gesture_busy));
                 return;
             }
@@ -143,9 +143,9 @@ public final class ShizukuInputBackend implements InputBackend {
             worker.interrupt();
         }
         if (finishImmediately) {
-            callback.onStatus(context.getString(R.string.macro_status_cancelled,
+            callback.onStatus(UiText.string(context, R.string.macro_status_cancelled,
                     label.length() == 0
-                            ? context.getString(R.string.common_macro_fallback) : label));
+                            ? UiText.string(context, R.string.common_macro_fallback) : label));
             callback.onMacroFinished(true);
         }
     }
@@ -193,7 +193,7 @@ public final class ShizukuInputBackend implements InputBackend {
             return;
         }
         if (index >= macro.steps.size()) {
-            callback.onStatus(context.getString(R.string.macro_status_completed, macro.label));
+            callback.onStatus(UiText.string(context, R.string.macro_status_completed, macro.label));
             finishNativeMacro(generation, callback);
             callback.onMacroFinished(false);
             return;
@@ -212,7 +212,7 @@ public final class ShizukuInputBackend implements InputBackend {
                     result = NativeGamepadPath.userFacingError(context,
                             InputBridge.replayNativeGamepadSequence(context, step.value));
                 } catch (Throwable t) {
-                    result = context.getString(R.string.native_controller_replay_failed);
+                    result = UiText.string(context, R.string.native_controller_replay_failed);
                 }
                 String finalResult = result;
                 AssistantMainHandler.post(() -> {
@@ -227,13 +227,13 @@ public final class ShizukuInputBackend implements InputBackend {
                     }
                     if (isNativeMacroCancellationRequested(generation, callback)) {
                         finishNativeMacro(generation, callback);
-                        callback.onStatus(context.getString(
+                        callback.onStatus(UiText.string(context,
                                 R.string.macro_status_cancelled, macro.label));
                         callback.onMacroFinished(true);
                         return;
                     }
                     if (NativeGamepadPath.operationSucceeded(finalResult)) {
-                        callback.onStatus(context.getString(R.string.native_controller_step_complete));
+                        callback.onStatus(UiText.string(context, R.string.native_controller_step_complete));
                         AssistantMainHandler.postDelayed(() -> dispatchNativeOnlyMacro(
                                 context, macro, callback, index + 1, generation), 60);
                     } else {
@@ -252,7 +252,7 @@ public final class ShizukuInputBackend implements InputBackend {
             return;
         }
         finishNativeMacro(generation, callback);
-        callback.onError(context.getString(R.string.macro_status_unknown_step, step.toString()));
+        callback.onError(UiText.string(context, R.string.macro_status_unknown_step, step.toString()));
     }
 
     private long parseDuration(String value, long fallbackValue) {
@@ -296,16 +296,16 @@ public final class ShizukuInputBackend implements InputBackend {
                 ? InputBridge.MappedTouchRoute.THOR_DIRECT
                 : InputBridge.MappedTouchRoute.SHIZUKU;
         if (displayId != Display.DEFAULT_DISPLAY) {
-            callback.onError(context.getString(R.string.macro_enhanced_touch_upper_only));
+            callback.onError(UiText.string(context, R.string.macro_enhanced_touch_upper_only));
             return false;
         }
         if (width <= 0 || height <= 0) {
-            callback.onError(context.getString(R.string.native_touch_missing_dimensions));
+            callback.onError(UiText.string(context, R.string.native_touch_missing_dimensions));
             return false;
         }
         if (route == InputBridge.MappedTouchRoute.SHIZUKU
                 && !ShizukuNativeController.isReady()) {
-            callback.onError(context.getString(R.string.native_touch_shizuku_required));
+            callback.onError(UiText.string(context, R.string.native_touch_shizuku_required));
             ShizukuNativeController.requestPermission();
             return false;
         }
@@ -313,15 +313,15 @@ public final class ShizukuInputBackend implements InputBackend {
                 && !ShizukuNativeController.isServiceBound()) {
             boolean bindingRequested = ShizukuNativeController.requestServiceBinding(context);
             if (bindingRequested && ShizukuNativeController.isServiceBinding()) {
-                callback.onStatus(context.getString(R.string.native_touch_preparing));
+                callback.onStatus(UiText.string(context, R.string.native_touch_preparing));
             } else if (!ShizukuNativeController.isServiceBound()) {
-                callback.onError(context.getString(R.string.native_touch_connection_failed));
+                callback.onError(UiText.string(context, R.string.native_touch_connection_failed));
             }
             return false;
         }
         synchronized (touchLock) {
             if (touchMacroReplay.isRunning() || portalTouchActive || nativeTouchActive) {
-                callback.onError(context.getString(
+                callback.onError(UiText.string(context,
                         R.string.touchpad_enhanced_touch_macro_busy));
                 return false;
             }
@@ -352,7 +352,7 @@ public final class ShizukuInputBackend implements InputBackend {
             InputBridge.Callback callback) {
         synchronized (touchLock) {
             if (!nativeTouchActive) {
-                callback.onError(context.getString(R.string.native_touch_not_pressed));
+                callback.onError(UiText.string(context, R.string.native_touch_not_pressed));
                 return false;
             }
             nativeTouchCallback = callback;
@@ -410,7 +410,7 @@ public final class ShizukuInputBackend implements InputBackend {
         if (context == null || callback == null || width <= 0 || height <= 0
                 || route == InputBridge.MappedTouchRoute.UNAVAILABLE) {
             if (context != null && callback != null) {
-                callback.onError(context.getString(R.string.portal_interactive_unavailable));
+                callback.onError(UiText.string(context, R.string.portal_interactive_unavailable));
             }
             return false;
         }
@@ -420,7 +420,7 @@ public final class ShizukuInputBackend implements InputBackend {
         int touchY = clampCoordinate(y, height);
         synchronized (touchLock) {
             if (touchMacroReplay.isRunning() || nativeTouchActive || portalTouchActive) {
-                callback.onError(context.getString(R.string.portal_touch_busy));
+                callback.onError(UiText.string(context, R.string.portal_touch_busy));
                 return false;
             }
             generation = ++portalTouchGeneration;
@@ -602,7 +602,7 @@ public final class ShizukuInputBackend implements InputBackend {
             return ShizukuNativeController.injectPortalTouchEvent(context,
                     Display.DEFAULT_DISPLAY, action, x, y, width, height, rotation);
         }
-        return context.getString(R.string.portal_interactive_unavailable);
+        return UiText.string(context, R.string.portal_interactive_unavailable);
     }
 
     private void releasePortalTouch(Context context, InputBridge.MappedTouchRoute route) {
@@ -630,7 +630,7 @@ public final class ShizukuInputBackend implements InputBackend {
         }
         if (callback != null) {
             AssistantMainHandler.post(() -> callback.onError(
-                    context.getString(R.string.portal_touch_failed)));
+                    UiText.string(context, R.string.portal_touch_failed)));
         }
     }
 
@@ -676,7 +676,7 @@ public final class ShizukuInputBackend implements InputBackend {
         }
         if (callback != null && context != null) {
             AssistantMainHandler.post(() -> callback.onError(
-                    context.getString(R.string.native_touch_connection_failed)));
+                    UiText.string(context, R.string.native_touch_connection_failed)));
         }
     }
 
@@ -703,7 +703,7 @@ public final class ShizukuInputBackend implements InputBackend {
         }
         if (callback != null && context != null) {
             AssistantMainHandler.post(() -> callback.onError(
-                    context.getString(R.string.portal_interactive_unavailable)));
+                    UiText.string(context, R.string.portal_interactive_unavailable)));
         }
     }
 
@@ -830,7 +830,7 @@ public final class ShizukuInputBackend implements InputBackend {
             return ShizukuNativeController.injectTouchEvent(context, displayId, action,
                     x, y, width, height, rotation);
         }
-        return context.getString(R.string.native_touch_connection_failed);
+        return UiText.string(context, R.string.native_touch_connection_failed);
     }
 
     private void handleNativeTouchFailure(Context context,
@@ -850,7 +850,7 @@ public final class ShizukuInputBackend implements InputBackend {
         }
         if (callback != null) {
             AssistantMainHandler.post(() -> callback.onError(
-                    context.getString(R.string.native_touch_injection_failed)));
+                    UiText.string(context, R.string.native_touch_injection_failed)));
         }
     }
 
